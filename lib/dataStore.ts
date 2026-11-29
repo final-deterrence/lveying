@@ -254,7 +254,10 @@ export class DataStore {
       }
       if (this.db.prepare('SELECT 1 FROM lottery_unpublished LIMIT 1').get()) throw new LotteryError('已有未揭晓的抽奖结果，请先恢复并揭晓');
       const numbers = this.sampleTickets(config);
-      const initialRevealed = award ? (revealCount ?? numbers.length) : 0;
+      // First prize is always revealed as one batch. This also makes an older
+      // client that sends revealCount unable to put a new first-prize draw into
+      // the former sequential mode.
+      const initialRevealed = award === 'first' ? numbers.length : award ? (revealCount ?? numbers.length) : 0;
       const result: LotteryResult = { id, title, numbers, timestamp: Date.now(),
         ...(award && initialRevealed < numbers.length ? { revealedCount: initialRevealed } : {}) };
       this.db.prepare('INSERT INTO lottery_results (id, title, numbers, timestamp) VALUES (?, ?, ?, ?)')
@@ -343,7 +346,8 @@ export class DataStore {
       if (!row) return false;
       if (this.db.prepare('SELECT 1 FROM lottery_invalid_results WHERE result_id = ?').get(id)) throw new LotteryError('该结果已作废');
       const total = (JSON.parse(String(row.numbers)) as number[]).length;
-      const requested = count === undefined ? total : count;
+      const award = this.db.prepare('SELECT award FROM lottery_stage_awards WHERE result_id = ?').get(id)?.award;
+      const requested = award === 'first' ? total : count === undefined ? total : count;
       if (!Number.isSafeInteger(requested) || requested < 0 || requested > total) throw new LotteryError('无效的揭晓数量');
       this.db.prepare(`INSERT INTO lottery_reveal_progress VALUES (?, ?)
         ON CONFLICT(result_id) DO UPDATE SET revealed_count = MAX(revealed_count, excluded.revealed_count)`).run(id, requested);

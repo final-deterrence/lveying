@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { randomBytes } = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 const { DatabaseSync } = require('node:sqlite');
 const ts = require('typescript');
@@ -18,7 +19,7 @@ const ticketModule = 'public/wujiandao/tickets.mjs';
 fs.mkdirSync(path.dirname(path.join(compiled, ticketModule)), { recursive: true });
 fs.copyFileSync(path.join(root, ticketModule), path.join(compiled, ticketModule));
 const files = [
-  'lib/defaultData.ts', 'lib/ip.ts', 'lib/database.ts', 'lib/dataStore.ts', 'lib/userManager.ts', 'lib/auth.ts',
+  'lib/defaultData.ts', 'lib/ip.ts', 'lib/database.ts', 'lib/dataStore.ts', 'lib/userManager.ts', 'lib/auth.ts', 'lib/adminPassword.ts',
   'lib/danmakuPolicy.ts', 'lib/danmakuGuard.ts', 'lib/lotteryStage.ts', 'app/api/admin/banned-ips/route.ts',
   'app/api/admin/danmaku-settings/route.ts',
   'app/api/lottery/draw/route.ts', 'app/api/lottery/history/route.ts', 'app/api/lottery/result/route.ts',
@@ -26,6 +27,7 @@ const files = [
   'app/api/danmaku/export/route.ts',
   'lib/homepageLinks.ts', 'app/api/admin/homepage/route.ts',
   'app/api/programs/route.ts', 'app/api/programs/add/route.ts', 'app/api/admin/programs/publication/route.ts',
+  'app/api/admin/login/route.ts', 'app/api/admin/change-password/route.ts',
 ];
 for (const file of files) {
   const source = fs.readFileSync(path.join(root, file), 'utf8')
@@ -45,6 +47,11 @@ const { submitDanmaku, getDanmakuClientIp, getDanmakuClientId, DANMAKU_CLIENT_CO
 const { getDanmakuSettings, saveDanmakuSettings, reviewDanmaku, getDanmakuGuardStats, validateDanmakuSettings, setDanmakuSubmissionOpen } = require(path.join(compiled, 'lib/danmakuPolicy.js'));
 const { canonicalIp } = require(path.join(compiled, 'lib/ip.js'));
 const { buildStageView, createRevealOrder, restoreRevealOrder, initialStage, formatNumber } = require(path.join(compiled, 'lib/lotteryStage.js'));
+const testJwtSecret = randomBytes(32).toString('hex');
+const originalJwtSecret = process.env.JWT_SECRET;
+const originalAdminPassword = process.env.ADMIN_INITIAL_PASSWORD;
+process.env.JWT_SECRET = testJwtSecret;
+delete process.env.ADMIN_INITIAL_PASSWORD;
 
 function fixture(legacy) {
   const directory = fs.mkdtempSync(path.join(temp, 'data-'));
@@ -56,7 +63,98 @@ function fixture(legacy) {
 after(() => {
   for (const db of globalThis.lveyingDatabases.values()) db.close();
   delete process.env.LVEYING_DATA_DIR;
+  if (originalJwtSecret === undefined) delete process.env.JWT_SECRET;
+  else process.env.JWT_SECRET = originalJwtSecret;
+  if (originalAdminPassword === undefined) delete process.env.ADMIN_INITIAL_PASSWORD;
+  else process.env.ADMIN_INITIAL_PASSWORD = originalAdminPassword;
   fs.rmSync(temp, { recursive: true, force: true });
+});
+
+test('管理员登录须配置密钥，新数据库可在配置初始密码后创建管理员', async t => {
+  const directory = fixture();
+  const { POST: login } = require(path.join(compiled, 'app/api/admin/login/route.js'));
+  const { POST: changePassword } = require(path.join(compiled, 'app/api/admin/change-password/route.js'));
+  const { verifyToken } = require(path.join(compiled, 'lib/auth.js'));
+  const request = (route, params, headers) => new Request(`http://localhost/api/admin/${route}`, {
+    method: 'POST', body: JSON.stringify(params), headers,
+  });
+  const signIn = password => login(request('login', { password }));
+  const reloadDatabase = () => {
+    const file = path.join(directory, 'lveying.sqlite');
+    globalThis.lveyingDatabases.get(file).close();
+    globalThis.lveyingDatabases.delete(file);
+  };
+  t.after(() => {
+    process.env.JWT_SECRET = testJwtSecret;
+    delete process.env.ADMIN_INITIAL_PASSWORD;
+  });
+
+  const users = new UserManager();
+  assert.equal(users.getUser('admin'), null);
+  assert.equal((await signIn('admin123')).status, 401);
+  process.env.ADMIN_INITIAL_PASSWORD = randomBytes(16).toString('hex');
+  const initialPassword = process.env.ADMIN_INITIAL_PASSWORD;
+  reloadDatabase();
+  assert.equal((await signIn('admin123')).status, 401);
+  const loginResponse = await signIn(initialPassword);
+  assert.equal(loginResponse.status, 200);
+  const { token } = await loginResponse.json();
+  assert.equal(verifyToken(token).role, 'admin');
+  assert.equal((await changePassword(request('change-password', {
+    currentPassword: initialPassword, newPassword: 'admin123',
+  }, { Authorization: `Bearer ${token}` }))).status, 400);
+
+  delete process.env.JWT_SECRET;
+  assert.equal(verifyToken(token), null);
+  assert.equal((await signIn(initialPassword)).status, 503);
+  process.env.JWT_SECRET = 'too-short';
+  assert.equal((await signIn(initialPassword)).status, 503);
+  process.env.JWT_SECRET = testJwtSecret;
+
+  process.env.ADMIN_INITIAL_PASSWORD = randomBytes(16).toString('hex');
+  reloadDatabase();
+  assert.equal((await signIn(process.env.ADMIN_INITIAL_PASSWORD)).status, 401);
+  delete process.env.ADMIN_INITIAL_PASSWORD;
+  reloadDatabase();
+  assert.equal((await signIn(initialPassword)).status, 200);
+});
+
+test('升级时禁用旧默认密码，配置初始密码后替换旧版自动生成的账号凭据', async t => {
+  const directory = fixture();
+  const timestamp = '2025-01-01';
+  const oldDefaultHash = '$2a$10$wk0XSi7rOwEqDM1fQCNnxu96nXtwlKAsIa9SzWQtmH9ccZaIg4a5m';
+  getDatabase().prepare('INSERT INTO users VALUES (?, ?, ?, ?, ?)')
+    .run('admin', oldDefaultHash, 'admin', timestamp, timestamp);
+  const users = new UserManager();
+  assert.equal(await users.verifyPassword('admin', 'admin123'), false);
+  process.env.ADMIN_INITIAL_PASSWORD = randomBytes(16).toString('hex');
+  t.after(() => { delete process.env.ADMIN_INITIAL_PASSWORD; });
+  getDatabase().close();
+  globalThis.lveyingDatabases.delete(path.join(directory, 'lveying.sqlite'));
+  assert.equal(await users.verifyPassword('admin', process.env.ADMIN_INITIAL_PASSWORD), true);
+  assert.equal(await users.verifyPassword('admin', 'admin123'), false);
+  assert.equal(users.getUser('admin').createdAt, timestamp);
+  assert.equal(new DataStore().getPrograms().length, 5);
+});
+
+test('显式配置的旧版密码只允许在开发环境初始化和登录', async t => {
+  const originalNodeEnv = process.env.NODE_ENV;
+  process.env.ADMIN_INITIAL_PASSWORD = 'admin123';
+  t.after(() => {
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = originalNodeEnv;
+    delete process.env.ADMIN_INITIAL_PASSWORD;
+  });
+  const users = new UserManager();
+
+  fixture();
+  process.env.NODE_ENV = 'development';
+  assert.equal(await users.verifyPassword('admin', 'admin123'), true);
+
+  process.env.NODE_ENV = 'production';
+  assert.equal(await users.verifyPassword('admin', 'admin123'), false);
+  fixture();
+  assert.equal(users.getUser('admin'), null);
 });
 
 test('导入旧 JSON，保留节目、弹幕、抽奖、封禁、管理员密码；重启不重复导入', async () => {
@@ -79,6 +177,7 @@ test('导入旧 JSON，保留节目、弹幕、抽奖、封禁、管理员密码
   assert.equal(await manager.verifyPassword('admin', 'existing-password'), true);
   assert.equal(await manager.verifyPassword('admin', 'admin123'), false);
   assert.equal(await manager.updatePassword('admin', 'new-password'), true);
+  assert.equal(await manager.verifyPassword('admin', 'existing-password'), false);
   assert.equal(await manager.verifyPassword('admin', 'new-password'), true);
   assert.equal(await manager.createUser('helper', 'helper-password'), true);
   assert.equal(manager.getAllUsers().some(user => 'passwordHash' in user), false);
@@ -874,38 +973,23 @@ test('随机揭晓每一步只公开对应号码，服务端恢复进度后大�
   assert.equal(store.getUnpublishedLotteryResult(), null);
 });
 
-test('一等奖逐席开奖每步只公开已揭晓席位，刷新和重试保留进度且投影不泄漏未揭晓号码', () => {
+test('一等奖整批开奖，重试和刷新保持完整结果', () => {
   const directory = fixture();
   const store = new DataStore();
   const config = { minNumber: 1, maxNumber: 20, count: 3, title: '一等奖' };
   const drawn = store.drawLottery('first-step', config, 'first', 1);
   assert.equal(drawn.numbers.length, 3);
-  assert.equal(drawn.revealedCount, 1);
+  assert.equal(drawn.revealedCount, undefined);
   assert.deepEqual(store.drawLottery('first-step', config, 'first', 1), drawn);
-  assert.deepEqual(store.getAllLotteryResults()[0].numbers, drawn.numbers.slice(0, 1));
-  assert.equal(store.getStageAwards().first.revealedCount, 1);
-
-  const rollingSecond = buildStageView({
-    ...initialStage, scene: 10, rolling: true, result: drawn, revealed: 1,
-    revealOrder: [0, 1, 2], usedNumbers: drawn.numbers,
-  }, config, null);
-  assert.deepEqual(rollingSecond.slots, [drawn.numbers[0], null, null]);
-  assert.equal(rollingSecond.activeSlot, 1);
-  assert.equal(rollingSecond.phase, 'rolling');
-  assert.equal(rollingSecond.excluded.includes(drawn.numbers[1]), false);
-  assert.equal(rollingSecond.excluded.includes(drawn.numbers[2]), false);
-
-  store.revealLotteryResult('first-step', 2);
+  assert.deepEqual(store.getAllLotteryResults()[0].numbers, drawn.numbers);
+  assert.equal(store.getStageAwards().first.revealedCount, undefined);
+  assert.equal(store.getUnpublishedLotteryResult(), null);
+  store.revealLotteryResult('first-step', 1);
+  assert.deepEqual(store.getAllLotteryResults()[0].numbers, drawn.numbers);
   getDatabase().close();
   globalThis.lveyingDatabases.delete(path.join(directory, 'lveying.sqlite'));
   const reopened = new DataStore();
-  assert.equal(reopened.getStageAwards().first.revealedCount, 2);
-  assert.deepEqual(reopened.getAllLotteryResults()[0].numbers, drawn.numbers.slice(0, 2));
-
-  reopened.revealLotteryResult('first-step', 3);
-  assert.equal(reopened.getStageAwards().first.revealedCount, undefined);
-  assert.deepEqual(reopened.getAllLotteryResults()[0].numbers, drawn.numbers);
-  assert.equal(reopened.getUnpublishedLotteryResult(), null);
+  assert.deepEqual(reopened.getStageAwards().first.numbers, drawn.numbers);
 });
 
 test('管理员可在已有数据库发布和删除首页宣传链接，阻止无权限修改和覆盖其他管理员的更新', async () => {

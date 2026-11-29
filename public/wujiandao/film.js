@@ -1,7 +1,7 @@
 // Both the director and the projector render an already-authorized stage snapshot.
 // This frame has no draw API, credentials, keyboard handlers or independent lottery state.
 import dialogueLines from './dialogue.js';
-import { rooftop } from './cues.mjs';
+import { FILM_PLAYBACK_RATE, TICKET_REFRESH_RATE, rooftop } from './cues.mjs';
 import { drawFigure, noseAtRest, soleContact } from './silhouettes.mjs';
 import { formatTicket, isTicketRange, TICKET_DIGITS } from './tickets.mjs';
 const screen = document.querySelector('main');
@@ -56,9 +56,19 @@ function passingDeck(view) {
     const j=Math.floor(random()*(i+1)); [deck[i],deck[j]]=[deck[j],deck[i]];
   }
 }
-function candidateStream(key,seconds) {
-  const beat = key==='third' ? cipherBeatSeconds : awardTiming[key].beat;
-  return { deck, travel: reduced.matches ? 0 : seconds, beats: seconds / (reduced.matches ? 1 : beat) };
+function filmAge(now = performance.now()) {
+  return Math.max(0, (now - stamp) * FILM_PLAYBACK_RATE / 1000);
+}
+
+function ticketBeatSeconds(key) {
+  const normalBeat = key === 'third' ? cipherBeatSeconds : awardTiming[key].beat;
+  const originalBeat = reduced.matches ? 1 : normalBeat;
+  // Reel steps use film time, so account for playback speed when setting their wall-clock cadence.
+  return originalBeat * FILM_PLAYBACK_RATE / TICKET_REFRESH_RATE;
+}
+
+function candidateStream(key, seconds) {
+  return { deck, travel: reduced.matches ? 0 : seconds, beats: seconds / ticketBeatSeconds(key) };
 }
 function runningTicket(feed,lane,lanes,position) {
   const length = feed?.deck?.length ?? 0;
@@ -111,7 +121,7 @@ function present(view) {
     const liveStop = current?.view === 'roll' && current.prize === key && result && Date.now()-view.cueStartedAt < 3000;
     if (liveStop) { if (key==='third') captureCipherCue(); else recordAwardCue(); }
     animateReveal = liveStop && !reduced.matches;
-    departedAge = (now-stamp)/1000;
+    departedAge = filmAge(now);
     const restartingReel = phase==='roll' && current?.view==='result' && current.prize===key;
     previousFrame = current && !result && !restartingReel && !reduced.matches ? exitPicture() : null;
     if(view.film==='call')callDeskStart=previousFrame?.phoneView??ringDeskView(firstRingAt+ringPeriod+2);
@@ -170,7 +180,7 @@ function advanceCue(film,startedAt) {
   const cue=screen.dataset.cue;
   if(cue==='entering'||cue==='revealing'){
     const seconds=cue==='entering'?rollEntryDuration:resultDuration();
-    return {action:'finish',startedAt:Math.min(startedAt-1,Date.now()-Math.ceil(seconds*1000)-1)};
+    return {action:'finish',startedAt:Math.min(startedAt-1,Date.now()-Math.ceil(seconds*1000/FILM_PLAYBACK_RATE)-1)};
   }
   return {action:'advance'};
 }
@@ -178,7 +188,7 @@ function paint(now) {
   if (!current || !ctx) return;
   ctx.setTransform(canvas.width/WIDTH,0,0,canvas.height/HEIGHT,0,0);
   ctx.globalAlpha=1; ctx.globalCompositeOperation='source-over';
-  const age=Math.max(0,(now-stamp)/1000), still=reduced.matches, key=current.prize;
+  const age=filmAge(now), still=reduced.matches, key=current.prize;
   const shot=liveShot(current.id);
   if(current.view==='roll') {
     const feed=candidateStream(key,age);
@@ -206,12 +216,12 @@ function paint(now) {
 function tick(now) {
   frame=0;
   if(!current || !visible || document.hidden)return;
-  const age=(now-stamp)/1000;
+  const age=filmAge(now);
   const hold=current.view==='result'&&(!animateReveal||age>=resultDuration())
     || current.id==='interval'&&age>=3.9 || current.id==='end'&&age>=harborHold;
   if(hold || now-lastPaint>=1000/30-1){paint(now); lastPaint=now;}
   if(!hold && !reduced.matches)frame=requestAnimationFrame(tick);
-  else if(reduced.matches && current.view==='roll')timer=setTimeout(startPaint,1000);
+  else if(reduced.matches && current.view==='roll')timer=setTimeout(startPaint,1000/TICKET_REFRESH_RATE);
 }
 function startPaint(){
   clearTimeout(timer);
@@ -929,9 +939,9 @@ function resize(){
   function playLine(name,at,age){
     const buffer=score.dialogue[name],offset=Math.max(0,age-at);
     if(!buffer||offset>=buffer.duration)return;
-    const c=score.context,start=c.currentTime+Math.max(0,at-age),source=c.createBufferSource(),amp=c.createGain();
-    source.buffer=buffer;amp.gain.value=.88;
-    playVoice(source,amp,start,start+buffer.duration-offset,offset);
+    const c=score.context,start=c.currentTime+Math.max(0,at-age)/FILM_PLAYBACK_RATE,source=c.createBufferSource(),amp=c.createGain();
+    source.buffer=buffer;source.playbackRate.value=FILM_PLAYBACK_RATE;amp.gain.value=.88;
+    playVoice(source,amp,start,start+(buffer.duration-offset)/FILM_PLAYBACK_RATE,offset);
   }
   function playVoice(source,amp,start,end,offset){
     const voice={source,amp};score.voices.add(voice);
@@ -941,21 +951,22 @@ function resize(){
     source.onended=()=>{score.voices.delete(voice);source.disconnect();amp.disconnect();};
   }
   function tone(hz,endHz,span,volume,type='sine',delay=0){
-    const c=score.context,now=c.currentTime+delay,osc=c.createOscillator(),amp=c.createGain();
-    osc.type=type;osc.frequency.setValueAtTime(hz,now);osc.frequency.exponentialRampToValueAtTime(endHz,now+span);
-    amp.gain.setValueAtTime(.0001,now);amp.gain.exponentialRampToValueAtTime(volume,now+.018);
-    amp.gain.exponentialRampToValueAtTime(.0001,now+span);
-    playVoice(osc,amp,now,now+span+.02);
+    const c=score.context,now=c.currentTime+delay/FILM_PLAYBACK_RATE,osc=c.createOscillator(),amp=c.createGain();
+    const duration=span/FILM_PLAYBACK_RATE;
+    osc.type=type;osc.frequency.setValueAtTime(hz,now);osc.frequency.exponentialRampToValueAtTime(endHz,now+duration);
+    amp.gain.setValueAtTime(.0001,now);amp.gain.exponentialRampToValueAtTime(volume,now+.018/FILM_PLAYBACK_RATE);
+    amp.gain.exponentialRampToValueAtTime(.0001,now+duration);
+    playVoice(osc,amp,now,now+duration+.02);
   }
   function keyboardSound(age){
     nextKeyAge=Math.max(age,nextKeyAge);
-    // A short lookahead keeps the rhythm even when the reduced-motion display paints once a second.
+    // A short lookahead keeps the rhythm between frames in reduced-motion mode.
     while(nextKeyAge<age+1.10){
-      const c=score.context,at=c.currentTime+nextKeyAge-age;
+      const c=score.context,at=c.currentTime+(nextKeyAge-age)/FILM_PLAYBACK_RATE;
       const source=c.createBufferSource(),amp=c.createGain();
-      source.buffer=score.keyBuffer;source.playbackRate.value=.9+.06*(keyStroke%5);
+      source.buffer=score.keyBuffer;source.playbackRate.value=(.9+.06*(keyStroke%5))*FILM_PLAYBACK_RATE;
       amp.gain.value=keyStroke%4===0?.27:.18;
-      playVoice(source,amp,at,at+.076);
+      playVoice(source,amp,at,at+.076/FILM_PLAYBACK_RATE);
       nextKeyAge+=mix(.32,.115,smooth(nextKeyAge/5))*(1+.12*Math.sin(keyStroke*2.3));
       keyStroke++;
     }
@@ -976,8 +987,8 @@ function resize(){
     }
     steps.forEach((at,i)=>{
       if(at<age)return;
-      const when=c.currentTime+at-age,source=c.createBufferSource(),amp=c.createGain();
-      source.buffer=score.footstep;source.playbackRate.value=[.94,1.02,.92,1.06][i%4];
+      const when=c.currentTime+(at-age)/FILM_PLAYBACK_RATE,source=c.createBufferSource(),amp=c.createGain();
+      source.buffer=score.footstep;source.playbackRate.value=[.94,1.02,.92,1.06][i%4]*FILM_PLAYBACK_RATE;
       amp.gain.value=gain*[.13,.17,.22,.16][i%4];
       playVoice(source,amp,when,when+score.footstep.duration/source.playbackRate.value);
     });
@@ -3905,8 +3916,8 @@ function readerPush(g,plate,age,count,feed){
   }
 
   function captureCipherCue(){
-    const rollAge=Math.max(0,(performance.now()-stamp)/1000);
-    const feed=liveCipherFeed||candidateStream('third',performance.now()/1000,false);
+    const rollAge=filmAge();
+    const feed=liveCipherFeed||candidateStream('third',rollAge);
     const plate=!reduced.matches&&rollAge<readerPushSeconds&&previousFrame?.readerEntry?previousFrame:null;
     const delay=plate?readerPushSeconds-rollAge:0;
     liveCipherCue={feed,rollAge,plate,delay};
@@ -4091,11 +4102,12 @@ function readerPush(g,plate,age,count,feed){
   function stopCipher(g,values,age,previewClock){
     const cue=previewClock===null&&animateReveal?liveCipherCue:null;
     const delay=cue?.delay??0;
-    const feed=previewClock===null?cue?.feed:candidateStream('third',previewClock,true);
+    const feed=previewClock===null?cue?.feed:candidateStream('third',previewClock);
+    const beat=ticketBeatSeconds('third');
     // A quick second press can land during the camera move. Finish the same push with its original plate.
     if(cue?.plate&&age<delay){
       readerPush(g,cue.plate,cue.rollAge+age,values.length,{
-        ...feed,travel:feed.travel+age,beats:feed.beats+age/cipherBeatSeconds
+        ...feed,travel:feed.travel+age,beats:feed.beats+age/beat
       });
       return;
     }
@@ -4104,8 +4116,8 @@ function readerPush(g,plate,age,count,feed){
     const lockAge=age>=delay+duration?duration:Math.max(0,age-delay);
     const time=(previewClock??state.cipherStopTime??0)+lockAge;
     // Start at the live cadence and ease the remaining reels to half-speed before the final stop.
-    const coastBeats=lockAge/cipherBeatSeconds*(1-.25*lockAge/cipherLastStop);
-    const remainingBeats=(feed?.beats??0)+delay/cipherBeatSeconds+coastBeats;
+    const coastBeats=lockAge/beat*(1-.25*lockAge/cipherLastStop);
+    const remainingBeats=(feed?.beats??0)+delay/beat+coastBeats;
     cipherDisplay(g,time,values.length,{deck:feed?.deck,beats:remainingBeats,winners:values,lockAge},1);
     glassGrain(g);
   }
@@ -4294,8 +4306,8 @@ function readerPush(g,plate,age,count,feed){
   };
   let lastAwardFeed=null,awardCue=null;
   function recordAwardCue(){
-    const key=current.prize,timing=awardTiming[key],age=Math.max(0,(performance.now()-stamp)/1000);
-    const feed=lastAwardFeed||candidateStream(key,performance.now()/1000,false);
+    const key=current.prize,timing=awardTiming[key],age=filmAge();
+    const feed=lastAwardFeed||candidateStream(key,age);
     if(key==='grand'&&!lastAwardFeed)feed.travel=roofRollOrigin+age;
     const plate=!reduced.matches&&previousFrame&&age<timing.entry?previousFrame:null;
     let lead=plate?timing.entry-age:0;
@@ -4339,9 +4351,10 @@ function readerPush(g,plate,age,count,feed){
   function drawOutcome(g,key,values,age,rollAge,plate=null,previewClock=null){
     if(key==='third'){stopCipher(g,values,age,previewClock);return;}
     const timing=awardTiming[key],cue=previewClock===null&&animateReveal&&awardCue?.key===key?awardCue:null;
-    const lead=cue?.lead??0,feed=previewClock===null?cue?.feed:candidateStream(key,previewClock,true);
+    const lead=cue?.lead??0,feed=previewClock===null?cue?.feed:candidateStream(key,previewClock);
+    const beat=ticketBeatSeconds(key);
     if(cue&&age<lead&&(cue.plate||key==='grand')){
-      rollingFrame(g,key,cue.rollAge+age,values.length,{...feed,travel:feed.travel+age,beats:feed.beats+age/timing.beat},cue.plate);
+      rollingFrame(g,key,cue.rollAge+age,values.length,{...feed,travel:feed.travel+age,beats:feed.beats+age/beat},cue.plate);
       return;
     }
     if(cue?.plate)cue.plate=null;
@@ -4349,7 +4362,7 @@ function readerPush(g,plate,age,count,feed){
     const coast=key==='grand'?Math.min(.30,elapsed)*(1-Math.min(.30,elapsed)/.60):elapsed*(1-.47*elapsed/timing.hold);
     const anchor=state.exposureTimes?.[key]??(key==='grand'?roofRollAt:0);
     const time=(key==='grand'?Math.max(roofNumbersAt,anchor):anchor)+coast;
-    const passing=feed?{...feed,travel:time,beats:feed.beats+(lead+coast)/timing.beat}:null;
+    const passing=feed?{...feed,travel:time,beats:feed.beats+(lead+coast)/beat}:null;
     awardFace(g,key,values.length,time,passing,values,elapsed);
   }
   function intermission(g,age,plate){

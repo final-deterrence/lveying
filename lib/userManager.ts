@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import { isConfiguredDevelopmentPassword, isLegacyDefaultAdminHash, isRetiredAdminPassword } from './adminPassword';
 import { getDatabase } from './database';
 
 interface User {
@@ -17,10 +18,16 @@ export class UserManager {
 
   async verifyPassword(username: string, password: string): Promise<boolean> {
     const user = this.getUser(username);
-    return user ? bcrypt.compare(password, user.passwordHash) : false;
+    if (!user) return false;
+    if (username === 'admin' && (isLegacyDefaultAdminHash(user.passwordHash) || isRetiredAdminPassword(password))
+      && !isConfiguredDevelopmentPassword(password)) {
+      return false;
+    }
+    return bcrypt.compare(password, user.passwordHash);
   }
 
   async updatePassword(username: string, newPassword: string): Promise<boolean> {
+    if (username === 'admin' && isRetiredAdminPassword(newPassword)) return false;
     const hash = await bcrypt.hash(newPassword, 10);
     return getDatabase().prepare('UPDATE users SET passwordHash = ?, updatedAt = ? WHERE username = ?')
       .run(hash, new Date().toISOString(), username).changes > 0;

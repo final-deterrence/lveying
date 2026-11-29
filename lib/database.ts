@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import bcrypt from 'bcryptjs';
+import { isLegacyDefaultAdminHash, isValidInitialAdminPassword } from './adminPassword';
 import { defaultData, type DataStoreState } from './defaultData';
 import { normalizeIp } from './ip';
 export { normalizeIp } from './ip';
@@ -148,18 +150,29 @@ function initialize(db: DatabaseSync, dataDir: string): void {
     state.lotteryResults.forEach(item => result.run(item.id, item.title, JSON.stringify(item.numbers), item.timestamp));
 
     const usersFile = path.join(dataDir, 'users.json');
-    const now = new Date().toISOString();
-    const users = fs.existsSync(usersFile) ? JSON.parse(fs.readFileSync(usersFile, 'utf8')) : {
-      admin: {
-        username: 'admin', role: 'admin', createdAt: now, updatedAt: now,
-        passwordHash: '$2a$10$wk0XSi7rOwEqDM1fQCNnxu96nXtwlKAsIa9SzWQtmH9ccZaIg4a5m',
-      },
-    };
+    const users = fs.existsSync(usersFile) ? JSON.parse(fs.readFileSync(usersFile, 'utf8')) : {};
     const userInsert = db.prepare('INSERT INTO users VALUES (?, ?, ?, ?, ?)');
     for (const user of Object.values(users) as Record<string, string>[]) {
       userInsert.run(user.username, user.passwordHash, user.role, user.createdAt, user.updatedAt);
     }
     db.prepare("INSERT INTO metadata VALUES ('initialized_v1', '1')").run();
+  });
+}
+
+function provisionAdmin(db: DatabaseSync): void {
+  const password = process.env.ADMIN_INITIAL_PASSWORD;
+  if (!password || !isValidInitialAdminPassword(password)) return;
+
+  transaction(db, () => {
+    const admin = db.prepare("SELECT passwordHash FROM users WHERE username = 'admin'").get();
+    if (admin && !isLegacyDefaultAdminHash(String(admin.passwordHash))) return;
+
+    const passwordHash = bcrypt.hashSync(password, 10);
+    const now = new Date().toISOString();
+    db.prepare(`INSERT INTO users (username, passwordHash, role, createdAt, updatedAt)
+      VALUES ('admin', ?, 'admin', ?, ?)
+      ON CONFLICT(username) DO UPDATE SET passwordHash = excluded.passwordHash, updatedAt = excluded.updatedAt`)
+      .run(passwordHash, now, now);
   });
 }
 
@@ -178,6 +191,7 @@ export function getDatabase(): DatabaseSync {
     fs.chmodSync(file, 0o600);
     db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;');
     initialize(db, dataDir);
+    provisionAdmin(db);
     connections.set(file, db);
     return db;
   } catch (error) {

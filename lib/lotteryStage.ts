@@ -57,8 +57,9 @@ export const STAGE_STATE_KEY = 'wujian-lottery-stage-v1';
 export const STAGE_VIEW_KEY = 'wujian-lottery-screen-v1';
 export const STAGE_CHANNEL = 'wujian-lottery-screen-v1';
 export const formatNumber = formatTicket;
-export const isSteppedAward = (award: StageAward, count: number): boolean =>
-  award === 'first' && count >= 2 && count <= 6;
+// All awards, including first prize, are now revealed as one batch.
+// Keep this helper for persisted operator sessions and older imports.
+export const isSteppedAward = (_award: StageAward, _count: number): boolean => false;
 
 // 只打乱展示位置，不改变服务器中奖记录和公开结果的顺序。
 export function createRevealOrder(count: number): number[] {

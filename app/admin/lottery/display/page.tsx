@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import LotteryStage, { type StageCue, type StageFilm } from '@/components/lottery/LotteryStage';
+import { FILM_PLAYBACK_RATE } from '@/public/wujiandao/cues.mjs';
 import { isTicketRange, MAX_TICKET_NUMBER } from '@/public/wujiandao/tickets.mjs';
 import { awards, awardKeys, buildStageView, chapterStart, chapterStarts, formatNumber, initialStage, isSteppedAward, program, restoreRevealOrder, scenes, STAGE_STATE_KEY, type Completed, type DrawRequest, type StageState } from '@/lib/lotteryStage';
 import { useStageBroadcast } from '@/lib/useLotteryStageSync';
@@ -206,7 +207,7 @@ export default function LotteryDisplayPage() {
     void perform(async () => {
       const s = latest.current;
       if (!s.result || !s.request || s.revealed >= s.result.numbers.length) return;
-      const nextCount = s.revealed + 1;
+      const nextCount = s.request.award === 'first' ? s.result.numbers.length : s.revealed + 1;
       await lotteryApi('PUT', { id: s.result.id, count: nextCount });
       const updatedResult: LotteryResult = nextCount >= s.result.numbers.length
         ? (() => { const copy = { ...s.result }; delete copy.revealedCount; return copy; })()
@@ -273,7 +274,7 @@ export default function LotteryDisplayPage() {
     if (!config || !next) return;
     const timer = window.setTimeout(() => {
       if (latest.current.scene === state.scene) move(next[0]);
-    }, Math.max(0, (state.cueStartedAt ?? Date.now()) + next[1] - Date.now()));
+    }, Math.max(0, (state.cueStartedAt ?? Date.now()) + next[1] / FILM_PLAYBACK_RATE - Date.now()));
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.scene, state.cueStartedAt, config]);
@@ -334,7 +335,8 @@ export default function LotteryDisplayPage() {
       if(phase==='painting')return '画面就绪中…';
       if(phase==='entering')return '快进到滚号';
       if(partial){
-        if(phase==='revealing')return '快进到当前号码';
+        if(phase==='revealing')return state.request?.award === 'first' ? '快进到完整名单' : '快进到当前号码';
+        if(state.request?.award === 'first') return state.rolling ? '确认整批开奖' : '滚动全部号码';
         return state.rolling?`确认开奖（第 ${state.revealed+1}/${state.result!.numbers.length} 位）`:`滚动第 ${state.revealed+1}/${state.result!.numbers.length} 位`;
       }
       if(phase==='revealing')return '快进到完整名单';
@@ -358,7 +360,14 @@ export default function LotteryDisplayPage() {
       if (e.target instanceof HTMLButtonElement && e.detail > 0) e.target.blur();
     }}>
       <div className="control-head"><strong>抽奖导播台</strong><button onClick={() => rememberControls(false)}>隐藏 H</button></div>
-      <button onClick={() => { if (!window.open('/admin/lottery/screen','wujian-lottery-screen','popup,width=1280,height=720')) setError('请允许弹出窗口后重试'); }}>打开纯净大屏</button>
+      <button onClick={() => {
+        const width = Math.max(window.outerWidth, window.innerWidth);
+        const height = Math.max(window.outerHeight, window.innerHeight);
+        const features = `popup,width=${width},height=${height},left=0,top=0`;
+        const screenWindow = window.open('/admin/lottery/screen', 'wujian-lottery-screen', features);
+        if (!screenWindow) setError('请允许弹出窗口后重试');
+        else screenWindow.focus();
+      }}>打开纯净大屏</button>
       <label>场景<select value={state.scene} disabled={busy || !config} onChange={e => { move(Number(e.target.value)); e.target.blur(); }}>
         {scenes.map((item, index) => (program.includes(index) || index === state.scene || state.completed[index]) && <option key={index} value={index}>{item.label}</option>)}
       </select></label>

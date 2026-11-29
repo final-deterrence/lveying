@@ -30,7 +30,7 @@ export default function Home() {
           </header>
 
           <p className="border-t border-black/20 pt-4 leading-7 text-gray-700">
-            一起欣赏同学们的原创节目，参与现场弹幕互动，揭晓今晚的幸运号码。
+            欢迎来到电子系学生节「无间道」线上互动站！在这里，你可以浏览完整节目单、发送弹幕实时互动，参与现场抽奖。信号不断，好戏无间，敬请欣赏！
           </p>
 
           <section className="border-t border-black/20 pt-4" aria-labelledby="festival-programs">

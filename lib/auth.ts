@@ -1,7 +1,15 @@
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key';
+export class JwtConfigurationError extends Error {}
+
+function requireJwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || Buffer.byteLength(secret.trim(), 'utf8') < 32) {
+    throw new JwtConfigurationError('JWT_SECRET 必须配置为至少 32 字节的随机密钥');
+  }
+  return secret;
+}
 
 export function verifyPassword(password: string, hash: string): Promise<boolean> {
   return bcrypt.compare(password, hash);
@@ -12,12 +20,12 @@ export function hashPassword(password: string): Promise<string> {
 }
 
 export function generateToken(payload: any): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: '24h' });
+  return jwt.sign(payload, requireJwtSecret(), { expiresIn: '24h' });
 }
 
 export function verifyToken(token: string): any {
   try {
-    return jwt.verify(token, JWT_SECRET);
+    return jwt.verify(token, requireJwtSecret());
   } catch (error) {
     return null;
   }

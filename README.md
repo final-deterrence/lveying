@@ -42,11 +42,11 @@ cd lveying
 npm install
 ```
 
-4. 生成生产环境配置文件
+4. 生成生产环境配置文件。新数据库需要通过 `ADMIN_INITIAL_PASSWORD` 初始化管理员。
 ```bash
+umask 077
 printf "JWT_SECRET=%s\n" "$(openssl rand -hex 32)" > .env.local
-printf "NEXT_PUBLIC_BUILD_TIME=%s\n" "$(date '+%Y-%m-%d %H:%M:%S')" >> .env.local
-cat .env.local
+printf "ADMIN_INITIAL_PASSWORD=%s\n" "$(openssl rand -hex 16)" >> .env.local
 ```
 
 5. 构建并启动项目
@@ -83,19 +83,13 @@ sudo systemctl reload nginx
 
 复用科协服务器时，只新增本站的独立子域名配置，保留现有站点。必须由 Nginx 覆盖 `X-Real-IP`，应用端口只绑定本机；生产环境缺少有效入口 IP 时会拒绝弹幕提交。上述 Bash 模板中的 `\$` 用于保留 Nginx 变量。详细说明见 [弹幕限流与自动审核](docs/DANMAKU_MODERATION.md)。
 
-7. 打开网站，首次登录后台后修改管理员密码
-```bash
-echo "前台首页: http://$DOMAIN"
-echo "后台地址: http://$DOMAIN/admin"
-echo "默认管理员账号: admin"
-echo "默认管理员密码: admin123"
-```
-
-8. 如果你已经解析好了域名，继续一键配置 HTTPS
+7. 域名解析到服务器后，配置 HTTPS。
 ```bash
 sudo apt install -y certbot python3-certbot-nginx
 sudo certbot --nginx -d "$DOMAIN"
 ```
+
+8. 通过 HTTPS 打开后台，用 `ADMIN_INITIAL_PASSWORD` 登录后可从配置文件移除这一项。SQLite 会保留管理员密码的哈希。
 
 ### 修改网站内容
 
@@ -119,7 +113,7 @@ sudo certbot --nginx -d "$DOMAIN"
 
 ## 快速开始
 
-请使用 Node.js 24（可通过 `nvm use` 切换），在项目根目录运行 `npm ci`，并在 `.env.local` 配置随机的 `JWT_SECRET`。运行 `npm run dev` 后访问 `http://localhost:8880`。SQLite 数据库会自动初始化或导入原 JSON；已有管理员密码保持不变，全新安装的默认密码为 `admin123`，首次登录后请在后台修改。无需安装数据库服务。详见 [SQLite 部署、迁移与备份](docs/SQLITE.md)。
+请使用 Node.js 24（可通过 `nvm use` 切换），在项目根目录运行 `npm ci`，并按上面的命令在 `.env.local` 生成登录凭据。运行 `npm run dev` 后访问 `http://localhost:8880`。SQLite 会自动初始化或导入原 JSON。已有的自定义管理员密码可以继续使用。[SQLite 部署、迁移与备份](docs/SQLITE.md)
 
 对于生产环境部署，首先运行 `npm run build` 构建项目，然后使用 `npm start` 启动生产服务器。
 
