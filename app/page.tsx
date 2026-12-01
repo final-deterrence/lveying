@@ -1,9 +1,12 @@
 import Image from 'next/image';
 import Link from 'next/link';
+import { cookies } from 'next/headers';
 import GuestNavBar from '@/components/GuestNavBar';
 import FestivalEasterEgg from '@/components/FestivalEasterEgg';
+import FestivalComicIntro from '@/components/FestivalComicIntro';
 import MarkdownRenderer from '@/components/MarkdownRenderer';
 import { dataStore } from '@/lib/dataStore';
+import { festivalComicVisitKey } from '@/lib/festivalComicVisit';
 import { getBilibiliVideo, getHomepageLinks } from '@/lib/homepageLinks';
 
 export const dynamic = 'force-dynamic';
@@ -15,6 +18,7 @@ export default function Home() {
 
   return (
     <div className="festival-backdrop min-h-screen text-gray-800">
+      {cookies().get(festivalComicVisitKey)?.value !== '1' && <FestivalComicIntro />}
       <GuestNavBar />
       <main className="mx-auto max-w-2xl px-4 pb-8 pt-20 sm:pt-24">
         <article className="space-y-5 rounded-2xl border border-white/50 bg-white/35 p-4 shadow-2xl backdrop-blur-lg sm:space-y-6 sm:p-6">
