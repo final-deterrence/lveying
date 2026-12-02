@@ -12,7 +12,9 @@ export default function AdminDanmakuPage() {
   const [deleting, setDeleting] = useState<string | null>(null);
   const [filter, setFilter] = useState<DanmakuFilter>('pending');
   const [exporting, setExporting] = useState(false);
-  const [bannedIps, setBannedIps] = useState<string[]>([]);
+  const [permanentIps, setBannedIps] = useState<string[]>([]);
+  const [temporaryIps, setTemporaryIps] = useState<Record<string, number>>({});
+  const bannedIps = Array.from(new Set([...permanentIps, ...Object.keys(temporaryIps).filter(ip => temporaryIps[ip] > Date.now())]));
   const [showBannedList, setShowBannedList] = useState(false);
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({ page: 1, pageSize: 50, total: 0, totalPages: 1 });
@@ -168,6 +170,7 @@ export default function AdminDanmakuPage() {
       });
       const data = await response.json();
       setBannedIps(data.ips || []);
+      setTemporaryIps(data.temporary ?? {});
     } catch (error) {
       console.error('获取封禁IP列表失败:', error);
     }
@@ -358,7 +361,7 @@ export default function AdminDanmakuPage() {
                 {exporting ? '导出中...' : '导出弹幕 (Excel)'}
               </button>
               <button
-                onClick={() => setShowBannedList((s) => !s)}
+                onClick={() => { if (!showBannedList) void fetchBannedIps(); setShowBannedList(s => !s); }}
                 className="px-4 py-2 backdrop-blur-md bg-white/20 border border-white/30 text-gray-800 rounded-xl hover:bg-white/30 transition-all"
               >
                 封禁 IP 列表 ({bannedIps.length})
@@ -415,6 +418,7 @@ export default function AdminDanmakuPage() {
                         });
                         if (response.ok) {
                           setBannedIps([]);
+                          setTemporaryIps({});
                         } else {
                           const data = await response.json();
                           alert(data.error || '清空失败');
@@ -438,7 +442,12 @@ export default function AdminDanmakuPage() {
               <div className="space-y-2 max-h-40 overflow-y-auto">
                 {bannedIps.map(ip => (
                   <div key={ip} className="flex justify-between items-center">
-                    <div className="text-sm text-gray-700">{ip}</div>
+                    <div className="text-sm text-gray-700">
+                      {ip}
+                      {!permanentIps.includes(ip) && temporaryIps[ip] > Date.now() && (
+                        <span className="ml-2">临时限制至 {new Date(temporaryIps[ip]).toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai' })}</span>
+                      )}
+                    </div>
                     <div>
                       <button
                         onClick={() => unbanIp(ip)}

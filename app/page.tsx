@@ -1,3 +1,4 @@
+import SiteFooter from '@/components/SiteFooter';
 import Image from 'next/image';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
@@ -20,8 +21,8 @@ export default function Home() {
     <div className="festival-backdrop min-h-screen text-gray-800">
       {cookies().get(festivalComicVisitKey)?.value !== '1' && <FestivalComicIntro />}
       <GuestNavBar />
-      <main className="mx-auto max-w-2xl px-4 pb-8 pt-20 sm:pt-24">
-        <article className="space-y-5 rounded-2xl border border-white/50 bg-white/35 p-4 shadow-2xl backdrop-blur-lg sm:space-y-6 sm:p-6">
+      <main className="mx-auto max-w-2xl px-4 pb-24 pt-4 sm:pb-8 sm:pt-24">
+        <article className="festival-home-card space-y-5 rounded-2xl p-4 sm:space-y-6 sm:p-6">
           <Image src="/theme/poster.webp" alt="无间道学生节主海报" width={1440} height={2160}
             priority unoptimized className="mx-auto h-auto w-full max-w-sm rounded-xl shadow-lg" />
 
@@ -87,11 +88,7 @@ export default function Home() {
           )}
         </article>
 
-        <footer className="mt-4 text-center text-sm text-gray-800 drop-shadow-md">
-          © 2025 <a href="https://www.weitao-jiang.cn" target="_blank" rel="noopener noreferrer" className="hover:underline">江玮陶</a>
-          {' | '}
-          <a href="https://github.com/CBDT-JWT/lveying" target="_blank" rel="noopener noreferrer" className="hover:underline">GitHub</a>
-        </footer>
+        <SiteFooter className="mt-4 text-[#f1e4d8] drop-shadow-md" />
       </main>
       <FestivalEasterEgg />
     </div>

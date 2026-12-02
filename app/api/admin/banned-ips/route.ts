@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { verifyToken, getTokenFromRequest } from '@/lib/auth';
 import { dataStore } from '@/lib/dataStore';
 import { canonicalIp } from '@/lib/ip';
+import { isDanmakuAiIpCooldownEnabled } from '@/lib/danmakuAi';
 
 // 禁用缓存
 export const dynamic = 'force-dynamic';
@@ -20,9 +21,9 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: '未授权' }, { status: 401 });
     }
 
-  const ips = dataStore.getBannedIps();
-  console.log('👮 获取封禁 IP：', ips);
-    return NextResponse.json({ ips });
+    const ips = dataStore.getBannedIps();
+    const temporary = isDanmakuAiIpCooldownEnabled() ? dataStore.getTemporaryIpBans() : {};
+    return NextResponse.json({ ips, temporary }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     console.error('获取封禁 IP 列表失败:', error);
     return NextResponse.json({ error: '获取失败' }, { status: 500 });

@@ -77,6 +77,20 @@ function initialize(db: DatabaseSync, dataDir: string): void {
         PRIMARY KEY (day, reason)
       );
       CREATE TABLE IF NOT EXISTS banned_ips (ip TEXT PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS danmaku_ai_violation_events (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        danmaku_id TEXT NOT NULL, client_key TEXT NOT NULL, ip TEXT NOT NULL, timestamp INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS danmaku_ai_violation_events_recent ON danmaku_ai_violation_events(timestamp);
+      CREATE TABLE IF NOT EXISTS danmaku_submission_events (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT, ip_key TEXT NOT NULL, timestamp INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS danmaku_submission_events_recent ON danmaku_submission_events(ip_key, timestamp);
+      CREATE TABLE IF NOT EXISTS danmaku_cooldowns (
+        scope TEXT NOT NULL CHECK (scope IN ('browser', 'ip')),
+        key TEXT NOT NULL, until_at INTEGER NOT NULL,
+        PRIMARY KEY (scope, key)
+      );
       CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS lottery_results (
         seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,

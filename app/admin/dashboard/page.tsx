@@ -1,5 +1,6 @@
 'use client';
 
+import SiteFooter from '@/components/SiteFooter';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -102,13 +103,23 @@ export default function AdminDashboard() {
           </a>
 
           <a
+            href="/display/programs"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="backdrop-blur-md bg-white/20 border border-white/30 rounded-2xl shadow-lg hover:shadow-2xl hover:bg-white/30 transform hover:scale-105 transition-all p-8 text-gray-800"
+          >
+            <h2 className="text-2xl font-bold mb-2 drop-shadow-lg">左屏节目单</h2>
+            <p className="text-gray-700 drop-shadow-md">显示已发布节目单和当前进度</p>
+          </a>
+
+          <a
             href="/display"
             target="_blank"
             rel="noopener noreferrer"
             className="backdrop-blur-md bg-white/20 border border-white/30 rounded-2xl shadow-lg hover:shadow-2xl hover:bg-white/30 transform hover:scale-105 transition-all p-8 text-gray-800"
           >
-            <h2 className="text-2xl font-bold mb-2 drop-shadow-lg">弹幕大屏</h2>
-            <p className="text-gray-700 drop-shadow-md">全屏显示已审核弹幕</p>
+            <h2 className="text-2xl font-bold mb-2 drop-shadow-lg">右屏实时弹幕</h2>
+            <p className="text-gray-700 drop-shadow-md">全屏显示已通过审核的弹幕</p>
           </a>
 
           <a
@@ -122,14 +133,7 @@ export default function AdminDashboard() {
           </a>
         </div>
         
-        {/* 制作信息 */}
-        <div className="text-center mt-8">
-          <p className="text-sm text-gray-800 drop-shadow-md">
-            © 2025 <a href="https://www.weitao-jiang.cn" target="_blank" rel="noopener noreferrer" className="hover:underline">江玮陶</a>
-            {' | '}
-            <a href="https://github.com/CBDT-JWT/lveying" target="_blank" rel="noopener noreferrer" className="hover:underline">Github</a>
-          </p>
-        </div>
+        <SiteFooter className="mt-8 text-gray-800 drop-shadow-md" />
       </div>
     </div>
   );

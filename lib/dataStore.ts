@@ -175,6 +175,10 @@ export class DataStore {
   clearDanmakus(): void { this.db.exec('DELETE FROM danmakus'); }
   deleteDanmaku(id: string): boolean { return this.db.prepare('DELETE FROM danmakus WHERE id = ?').run(id).changes > 0; }
   getBannedIps(): string[] { return this.db.prepare('SELECT ip FROM banned_ips ORDER BY rowid').all().map(row => String(row.ip)); }
+  getTemporaryIpBans(now = Date.now()): Record<string, number> {
+    return Object.fromEntries(this.db.prepare("SELECT key, until_at FROM danmaku_cooldowns WHERE scope = 'ip' AND until_at > ?")
+      .all(now).map(row => [String(row.key), Number(row.until_at)]));
+  }
 
   banIp(value: string): { success: boolean; affected: number } {
     if (!value) return { success: false, affected: 0 };
@@ -190,8 +194,17 @@ export class DataStore {
     });
   }
 
-  unbanIp(ip: string): boolean { return this.db.prepare('DELETE FROM banned_ips WHERE ip = ?').run(normalizeIp(ip)).changes > 0; }
-  clearBannedIps(): void { this.db.exec('DELETE FROM banned_ips'); }
+  unbanIp(value: string): boolean {
+    const ip = normalizeIp(value);
+    return transaction(this.db, () => {
+      const permanent = this.db.prepare('DELETE FROM banned_ips WHERE ip = ?').run(ip).changes;
+      const temporary = this.db.prepare("DELETE FROM danmaku_cooldowns WHERE scope = 'ip' AND key = ?").run(ip).changes;
+      return Boolean(permanent || temporary);
+    });
+  }
+  clearBannedIps(): void {
+    transaction(this.db, () => this.db.exec("DELETE FROM banned_ips; DELETE FROM danmaku_cooldowns WHERE scope = 'ip'"));
+  }
   isIpBanned(ip: string): boolean { return Boolean(this.db.prepare('SELECT 1 FROM banned_ips WHERE ip = ?').get(normalizeIp(ip))); }
 
   getLotteryConfig(): LotteryConfig {

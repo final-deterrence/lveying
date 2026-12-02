@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
 import { verifyToken, getTokenFromRequest } from '@/lib/auth';
 import { dataStore } from '@/lib/dataStore';
-import { isDanmakuSubmissionOpen, setDanmakuSubmissionOpen } from '@/lib/danmakuPolicy';
+import { isDanmakuSubmissionOpen, setDanmakuSubmissionOpen, RULES_UNDECIDED } from '@/lib/danmakuPolicy';
+import { getDanmakuAiMode, reviewDanmakuWithAi } from '@/lib/danmakuAi';
 import type { DanmakuFilter } from '@/types';
 import {
   DANMAKU_CLIENT_COOKIE, DanmakuBodyError, getDanmakuClientId,
-  getDanmakuClientIp, readDanmakuContent, submitDanmaku,
+  deleteRejectedDanmaku, getDanmakuClientIp, readDanmakuContent, saveDanmakuAiReview, submitDanmaku,
 } from '@/lib/danmakuGuard';
 
 // 禁用缓存，确保每次都获取最新数据
@@ -80,6 +81,14 @@ export async function POST(request: Request) {
     // 有效提交统一确认处理；是否入队、通过或拦截只在后台显示。
     const result = submitDanmaku(content, ip, clientId);
     if (!result.ok && result.reason === 'closed') return closed();
+    if (result.ok && getDanmakuAiMode() === 'auto' && result.danmaku.review?.status === 'rejected') {
+      deleteRejectedDanmaku(result.danmaku, clientId);
+    } else if (result.ok && result.danmaku.review?.reason === RULES_UNDECIDED && getDanmakuAiMode() !== 'off') {
+      const { danmaku } = result;
+      // The self-hosted server can finish this attempt after responding. The stored message is already pending.
+      void reviewDanmakuWithAi(content).then(review => saveDanmakuAiReview(danmaku, clientId, review))
+        .catch(() => console.error('保存 AI 弹幕审核结果失败'));
+    }
     return respond({ success: true });
   } catch (error) {
     if (error instanceof DanmakuBodyError) return respond({ error: error.message }, error.status);

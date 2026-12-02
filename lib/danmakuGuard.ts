@@ -1,13 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
-import type { Danmaku, DanmakuSettings } from '../types';
+import type { Danmaku, DanmakuReview, DanmakuSettings } from '../types';
 import { getDatabase, insertDanmaku, transaction } from './database';
 import { canonicalIp } from './ip';
-import { getDanmakuSettings, guardDay, isDanmakuSubmissionOpen, reviewDanmaku } from './danmakuPolicy';
+import { getDanmakuSettings, guardDay, isDanmakuSubmissionOpen, reviewDanmaku, RULES_UNDECIDED } from './danmakuPolicy';
+import { getDanmakuAiMode, isDanmakuAiIpCooldownEnabled } from './danmakuAi';
 
 export const DANMAKU_CLIENT_COOKIE = 'lveying_danmaku_client';
 export const MAX_DANMAKU_BODY_BYTES = 4096;
 const WINDOW_MS = 60_000;
+const AI_VIOLATION_WINDOW_MS = 5 * WINDOW_MS;
 
 export function getDanmakuClientIp(request: Request): string | null {
   // 只接受由入口 Nginx 覆盖的 X-Real-IP；不信任客户端可追加的 X-Forwarded-For。
@@ -60,6 +62,9 @@ export function submitDanmaku(
     const cleanup = db.prepare("SELECT value FROM metadata WHERE key = 'rate_cleanup_at'").get();
     if (!cleanup || now - Number(cleanup.value) >= WINDOW_MS) {
       db.prepare('DELETE FROM danmaku_rate_events WHERE timestamp <= ?').run(cutoff);
+      db.prepare('DELETE FROM danmaku_ai_violation_events WHERE timestamp <= ?').run(now - AI_VIOLATION_WINDOW_MS);
+      db.prepare('DELETE FROM danmaku_submission_events WHERE timestamp <= ?').run(now - AI_VIOLATION_WINDOW_MS);
+      db.prepare('DELETE FROM danmaku_cooldowns WHERE until_at <= ?').run(now);
       db.prepare('DELETE FROM danmaku_guard_counters WHERE day < ?').run(guardDay(now - 30 * 24 * 60 * 60 * 1000));
       db.prepare("INSERT INTO metadata VALUES ('rate_cleanup_at', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(String(now));
     }
@@ -67,7 +72,10 @@ export function submitDanmaku(
       db.prepare(`INSERT INTO danmaku_guard_counters (day, reason, total) VALUES (?, ?, 1)
         ON CONFLICT(day, reason) DO UPDATE SET total = total + 1`).run(guardDay(now), reason);
     };
-    if (db.prepare('SELECT 1 FROM banned_ips WHERE ip = ?').get(ip)) {
+    const temporarilyBlocked = getDanmakuAiMode() === 'auto' && db.prepare(`SELECT 1 FROM danmaku_cooldowns
+      WHERE until_at > ? AND ((scope = 'browser' AND key = ?) OR (? = 1 AND scope = 'ip' AND key = ?))`)
+      .get(now, clientId, Number(isDanmakuAiIpCooldownEnabled()), ip);
+    if (temporarilyBlocked || db.prepare('SELECT 1 FROM banned_ips WHERE ip = ?').get(ip)) {
       countBlocked('banned');
       return { ok: false, reason: 'banned' };
     }
@@ -97,6 +105,7 @@ export function submitDanmaku(
       db.prepare('INSERT INTO danmaku_rate_events (client_key, ip_key, content_hash, timestamp) VALUES (?, ?, ?, ?)')
         .run(clientId, ipKey, contentHash, now);
     }
+    db.prepare('INSERT INTO danmaku_submission_events (ip_key, timestamp) VALUES (?, ?)').run(ipKey, now);
     const review = reviewDanmaku(content, config.moderation);
     const approved = review.status === 'approved';
     const danmaku: Danmaku = { id: randomUUID(), content, timestamp: now, censor: approved, ip,
@@ -105,6 +114,57 @@ export function submitDanmaku(
     db.prepare('INSERT INTO danmaku_reviews (danmaku_id, status, source, reason) VALUES (?, ?, ?, ?)')
       .run(danmaku.id, review.status, review.source, review.reason);
     return { ok: true, danmaku };
+  });
+}
+
+function deleteRejectedWithinTransaction(db: ReturnType<typeof getDatabase>, danmaku: Danmaku, clientId: string, now: number): void {
+  const ip = danmaku.ip;
+  if (!ip) return;
+  db.prepare('INSERT INTO danmaku_ai_violation_events (danmaku_id, client_key, ip, timestamp) VALUES (?, ?, ?, ?)')
+    .run(danmaku.id, clientId, ip, danmaku.timestamp);
+  const cutoff = now - AI_VIOLATION_WINDOW_MS;
+  const { browserCount, ipCount } = db.prepare(`SELECT COUNT(CASE WHEN client_key = ? THEN 1 END) AS browserCount,
+      COUNT(CASE WHEN ip = ? THEN 1 END) AS ipCount
+      FROM danmaku_ai_violation_events WHERE timestamp > ?`).get(clientId, ip, cutoff)!;
+  const block = db.prepare(`INSERT INTO danmaku_cooldowns VALUES (?, ?, ?)
+      ON CONFLICT(scope, key) DO UPDATE SET until_at = MAX(until_at, excluded.until_at)`);
+  if (Number(browserCount) >= 3) block.run('browser', clientId, now + AI_VIOLATION_WINDOW_MS);
+  if (isDanmakuAiIpCooldownEnabled() && Number(ipCount) >= 20) {
+    const { total } = db.prepare('SELECT COUNT(*) AS total FROM danmaku_submission_events WHERE ip_key = ? AND timestamp > ?')
+      .get(ipRateKey(ip), cutoff)!;
+    if (Number(total) > 0 && Number(ipCount) >= Number(total) * 0.8) {
+      block.run('ip', ip, now + 2 * WINDOW_MS);
+    }
+  }
+  db.prepare('DELETE FROM danmakus WHERE id = ?').run(danmaku.id);
+}
+
+export function deleteRejectedDanmaku(danmaku: Danmaku, clientId: string, now = Date.now()): void {
+  const db = getDatabase();
+  transaction(db, () => deleteRejectedWithinTransaction(db, danmaku, clientId, now));
+}
+
+export function saveDanmakuAiReview(danmaku: Danmaku, clientId: string, review: DanmakuReview, now = Date.now()): void {
+  const mode = getDanmakuAiMode();
+  const ip = danmaku.ip;
+  if (mode === 'off' || !ip) return;
+  const db = getDatabase();
+  transaction(db, () => {
+    // Re-read the switch and rules after the network call. Manual decisions take priority.
+    if (reviewDanmaku(danmaku.content, getDanmakuSettings().moderation).reason !== RULES_UNDECIDED) return;
+    const status = mode === 'shadow' ? 'pending' : review.status;
+    const suggestion = { approved: '建议通过', rejected: '建议删除', pending: '待人工' }[review.status];
+    const reason = mode === 'shadow' ? `${suggestion} · ${review.reason}` : review.reason;
+    const applied = db.prepare(`UPDATE danmaku_reviews SET status = ?, reason = ?
+      WHERE danmaku_id = ? AND status = 'pending' AND source = 'auto' AND reason = ?`)
+      .run(status, reason, danmaku.id, RULES_UNDECIDED).changes;
+    if (!applied || status === 'pending') return;
+    if (status === 'approved') {
+      db.prepare('UPDATE danmakus SET censor = 1, censored_at = ? WHERE id = ?').run(now, danmaku.id);
+      return;
+    }
+
+    deleteRejectedWithinTransaction(db, danmaku, clientId, now);
   });
 }
 

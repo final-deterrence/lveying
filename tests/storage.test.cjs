@@ -20,7 +20,7 @@ fs.mkdirSync(path.dirname(path.join(compiled, ticketModule)), { recursive: true 
 fs.copyFileSync(path.join(root, ticketModule), path.join(compiled, ticketModule));
 const files = [
   'lib/defaultData.ts', 'lib/ip.ts', 'lib/database.ts', 'lib/dataStore.ts', 'lib/userManager.ts', 'lib/auth.ts', 'lib/adminPassword.ts',
-  'lib/danmakuPolicy.ts', 'lib/danmakuGuard.ts', 'lib/lotteryStage.ts', 'app/api/admin/banned-ips/route.ts',
+  'lib/danmakuPolicy.ts', 'lib/danmakuGuard.ts', 'lib/danmakuAi.ts', 'lib/lotteryStage.ts', 'app/api/admin/banned-ips/route.ts',
   'app/api/admin/danmaku-settings/route.ts',
   'app/api/lottery/draw/route.ts', 'app/api/lottery/history/route.ts', 'app/api/lottery/result/route.ts',
   'app/api/danmaku/route.ts', 'app/api/danmaku/public/route.ts', 'app/api/danmaku/censored/route.ts',
@@ -43,7 +43,7 @@ const { getDatabase, transaction } = require(path.join(compiled, 'lib/database.j
 const { DataStore } = require(path.join(compiled, 'lib/dataStore.js'));
 const { UserManager } = require(path.join(compiled, 'lib/userManager.js'));
 const { defaultData } = require(path.join(compiled, 'lib/defaultData.js'));
-const { submitDanmaku, getDanmakuClientIp, getDanmakuClientId, DANMAKU_CLIENT_COOKIE } = require(path.join(compiled, 'lib/danmakuGuard.js'));
+const { submitDanmaku, saveDanmakuAiReview, getDanmakuClientIp, getDanmakuClientId, DANMAKU_CLIENT_COOKIE } = require(path.join(compiled, 'lib/danmakuGuard.js'));
 const { getDanmakuSettings, saveDanmakuSettings, reviewDanmaku, getDanmakuGuardStats, validateDanmakuSettings, setDanmakuSubmissionOpen } = require(path.join(compiled, 'lib/danmakuPolicy.js'));
 const { canonicalIp } = require(path.join(compiled, 'lib/ip.js'));
 const { buildStageView, createRevealOrder, restoreRevealOrder, initialStage, formatNumber } = require(path.join(compiled, 'lib/lotteryStage.js'));
@@ -58,6 +58,17 @@ function fixture(legacy) {
   if (legacy) fs.writeFileSync(path.join(directory, 'store.json'), JSON.stringify(legacy));
   process.env.LVEYING_DATA_DIR = directory;
   return directory;
+}
+
+function configureAi(t, vars) {
+  const previous = Object.entries(vars).map(([key]) => [key, process.env[key]]);
+  Object.assign(process.env, vars);
+  t.after(() => {
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
 }
 
 after(() => {
@@ -990,6 +1001,114 @@ test('一等奖整批开奖，重试和刷新保持完整结果', () => {
   globalThis.lveyingDatabases.delete(path.join(directory, 'lveying.sqlite'));
   const reopened = new DataStore();
   assert.deepEqual(reopened.getStageAwards().first.numbers, drawn.numbers);
+});
+
+test('中转 AI 试审、建议、自动发布和失败兜底，迟到的结果不能覆盖人工决定', async t => {
+  fixture();
+  setDanmakuSubmissionOpen(true);
+  const { POST: send } = require(path.join(compiled, 'app/api/danmaku/route.js'));
+  const { POST: preview } = require(path.join(compiled, 'app/api/admin/danmaku-settings/route.js'));
+  const { generateToken } = require(path.join(compiled, 'lib/auth.js'));
+  configureAi(t, {
+    DANMAKU_AI_MODE: 'shadow',
+    DANMAKU_AI_BASE_URL: 'https://relay.example.test/v1/',
+    DANMAKU_AI_API_KEY: 'test-key',
+    DANMAKU_AI_MODEL: 'test-model',
+  });
+  const store = new DataStore();
+  const response = content => Response.json({ choices: [{ finish_reason: 'stop', message: { content } }] });
+  let release;
+  let calls = 0;
+  const fetchMock = t.mock.method(globalThis, 'fetch', async (url, init) => {
+    calls++;
+    const body = JSON.parse(init.body);
+    assert.equal(String(url), 'https://relay.example.test/v1/chat/completions');
+    assert.equal(init.headers.Authorization, 'Bearer test-key');
+    assert.equal(body.model, 'test-model');
+    const content = JSON.parse(body.messages[1].content);
+    if (content === '等待人工') return new Promise(resolve => { release = resolve; });
+    if (content === '接口异常') return new Response(null, { status: 429 });
+    if (content === '返回格式错误') return response('cheer. 多余解释');
+    if (content === '明确删除测试' || content === 'shadow明确删除测试' || content === '明示违规内容') return response('problem');
+    if (content === '抽奖什么时候开始') return response('manual');
+    if (content === '中奖结果是真的吗？') return response('manual');
+    return response('cheer');
+  });
+  const sendText = async content => {
+    const res = await send(new Request('http://localhost/api/danmaku', {
+      method: 'POST', headers: { 'X-Real-IP': '1.2.3.4' }, body: JSON.stringify({ content }),
+    }));
+    assert.deepEqual(await res.json(), { success: true });
+    await new Promise(resolve => setImmediate(resolve));
+    return store.getDanmakus().danmakus.find(item => item.content === content);
+  };
+  const headers = { Authorization: 'Bearer ' + generateToken({ role: 'admin' }) };
+  const previewRes = await preview(new Request('http://localhost/api/admin/danmaku-settings', {
+    method: 'POST', headers, body: JSON.stringify({ content: '试审一条新祝福', settings: getDanmakuSettings() }),
+  }));
+  assert.equal((await previewRes.json()).review.status, 'approved');
+  assert.equal(store.getDanmakus().stats.total, 0);
+
+  assert.match((await sendText('演出特别精彩')).review.reason, /建议通过/);
+  assert.match((await sendText('shadow明确删除测试')).review.reason, /建议删除/);
+  assert.equal(store.getDanmakus().danmakus.find(item => item.content === 'shadow明确删除测试').review.status, 'pending');
+  assert.deepEqual(store.getCensoredDanmakus(), []);
+  process.env.DANMAKU_AI_MODE = 'auto';
+  assert.equal((await sendText('合唱太好听了')).review.status, 'approved');
+  const removedByAi = await sendText('明确删除测试');
+  assert.equal(removedByAi, undefined);
+  const removedByLocalRule = await sendText('抽奖有黑.幕');
+  assert.equal(removedByLocalRule, undefined);
+  const callsBeforeNeutralQuestion = calls;
+  assert.equal((await sendText('抽奖什么时候开始')).review.status, 'pending');
+  assert.equal(calls, callsBeforeNeutralQuestion + 1);
+  assert.match((await sendText('接口异常')).review.reason, /429/);
+  assert.equal((await sendText('返回格式错误')).review.status, 'pending');
+  const callsBeforeDispute = calls;
+  assert.equal((await sendText('中奖结果是真的吗？')).review.status, 'pending');
+  assert.equal(calls, callsBeforeDispute + 1);
+
+  const pending = await sendText('等待人工');
+  assert.equal(pending.review.status, 'pending');
+  store.updateDanmakuReview(pending.id, 'rejected');
+  release(response('cheer'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(store.getDanmakus().danmakus.find(item => item.id === pending.id).review.source, 'manual');
+  assert.deepEqual(store.getCensoredDanmakus().map(item => item.content), ['合唱太好听了']);
+  assert.equal(store.getDanmakus().danmakus.some(item => item.content === '明确删除测试'), false);
+  assert.equal(fetchMock.mock.callCount(), calls);
+});
+
+test('AI 多次拦截限制单浏览器，共用 IP 需启用且达到违规数量和占比才临时限制', t => {
+  fixture();
+  setDanmakuSubmissionOpen(true);
+  configureAi(t, { DANMAKU_AI_MODE: 'auto', DANMAKU_AI_IP_COOLDOWN: 'false' });
+  const store = new DataStore();
+  const ip = '1.2.3.4';
+  const now = Date.now();
+  const reject = (clientId, index) => {
+    const result = submitDanmaku(`模拟违规 ${index}`, ip, clientId, undefined, now + 6000 * index);
+    assert.equal(result.ok, true);
+    saveDanmakuAiReview(result.danmaku, clientId, { status: 'rejected', source: 'auto', reason: 'AI · 测试' }, now + 6000 * index);
+    assert.equal(new DataStore().getDanmakus().danmakus.some(item => item.id === result.danmaku.id), false);
+  };
+  for (let i = 0; i < 3; i++) reject('browser', i);
+  assert.equal(submitDanmaku('另一条消息', ip, 'browser', undefined, now + 18000).reason, 'banned');
+  for (let i = 3; i < 21; i++) reject(`browser-${i}`, i);
+  assert.equal(submitDanmaku('加油', ip, 'neighbor', undefined, now + 126000).ok, true);
+  assert.deepEqual(store.getTemporaryIpBans(now + 126000), {});
+
+  process.env.DANMAKU_AI_IP_COOLDOWN = 'true';
+  for (let i = 0; i < 10; i++) assert.equal(submitDanmaku('加油', ip, `neighbor-${i}`, undefined, now + 126000).ok, true);
+  reject('other', 22);
+  assert.deepEqual(store.getTemporaryIpBans(now + 132000), {});
+  for (let i = 23; i <= 44; i++) reject(`browser-${i}`, i);
+  assert.equal(submitDanmaku('加油', ip, 'another-neighbor', undefined, now + 276000).reason, 'banned');
+  assert.ok(store.getTemporaryIpBans(now + 276000)[ip] > now + 276000);
+  assert.deepEqual(store.getTemporaryIpBans(now + 400000), {});
+  assert.equal(store.unbanIp(ip), true);
+  assert.equal(submitDanmaku('加油', ip, 'another-neighbor', undefined, now + 276000).ok, true);
+  assert.ok(store.getCensoredDanmakus().some(item => item.content === '加油'));
 });
 
 test('管理员可在已有数据库发布和删除首页宣传链接，阻止无权限修改和覆盖其他管理员的更新', async () => {

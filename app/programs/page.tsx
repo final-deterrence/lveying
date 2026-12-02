@@ -1,5 +1,6 @@
 'use client';
 
+import SiteFooter from '@/components/SiteFooter';
 import { useEffect, useState, useCallback } from 'react';
 import { Program } from '@/types';
 import ProgramPerformersDisplay from '@/components/ProgramPerformersDisplay';
@@ -94,7 +95,7 @@ export default function ProgramsPage() {
       {/* 导航栏 */}
       <GuestNavBar />
 
-      <div className="max-w-2xl mx-auto px-4 pt-20">
+      <div className="max-w-2xl mx-auto px-4 pb-24 pt-4 sm:pb-0 sm:pt-20">
         <div className="backdrop-blur-lg bg-white/30 rounded-2xl border border-white/20 shadow-2xl p-4 sm:p-6">
           <h1 className="text-2xl font-bold text-gray-800 drop-shadow-lg mb-6 text-center">节目列表</h1>
 
@@ -224,14 +225,7 @@ export default function ProgramsPage() {
           )}
         </div>
         
-        {/* 制作信息 */}
-        <div className="text-center mt-4 pb-4">
-          <p className="text-sm text-gray-800 drop-shadow-md">
-            © 2025 <a href="https://www.weitao-jiang.cn" target="_blank" rel="noopener noreferrer" className="hover:underline">江玮陶</a>
-            {' | '}
-            <a href="https://github.com/CBDT-JWT/lveying" target="_blank" rel="noopener noreferrer" className="hover:underline">Github</a>
-          </p>
-        </div>
+        <SiteFooter className="mt-4 pb-4 text-[#f1e4d8] drop-shadow-md" />
       </div>
     </div>
   );

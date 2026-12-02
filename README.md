@@ -93,13 +93,16 @@ sudo certbot --nginx -d "$DOMAIN"
 
 ### 修改网站内容
 
-本届页面素材在 `public/theme/`，包括首页海报 `poster.webp`、主题字图 `wordmark.webp`、共享背景 `city.webp` 和站点图标 `icon.png`。工作人员名单在 `public/credits.md` 更新。
+首页海报、主题字图和站点图标在 `public/theme/`。网站共享背景使用由 `public/中屏.png` 转换的 `public/theme/center-screen.webp`。工作人员名单在 `public/credits.md` 更新。
 
 管理员登录后进入「首页内容」，可以填写 B 站宣传片链接，添加、编辑或移除公众号文章，再点击「保存并发布」。完整的 B 站视频链接支持首页嵌入播放，`b23.tv` 短链接直接跳转到 B 站。宣传链接保存在 SQLite 中，新版首次使用时默认展示本届总推送。
 
 ### 现场
 
-使用OBS来装侧投弹幕(`your-domain.com/display`)并串流即可。
+从管理员控制台分别打开「左屏节目单」和「右屏实时弹幕」，或在 OBS 中分别添加浏览器源。两张侧屏素材均为 910 × 2275，页面按 2:5 比例显示完整画面。
+
+- 左屏使用 `/display/programs` 和 `public/左屏.png`。节目单发布后展示，后台标记完成会推进当前节目高亮。
+- 右屏使用 `/display` 和 `public/右屏.png`。按审核通过时间展示最新弹幕，撤回或删除也会同步。
 
 ## 技术架构
 

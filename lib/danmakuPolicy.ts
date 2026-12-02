@@ -3,6 +3,8 @@ import { getDatabase } from './database';
 
 export class DanmakuSettingsError extends Error {}
 
+export const RULES_UNDECIDED = '未命中明确规则，等待人工审核';
+
 export function isDanmakuSubmissionOpen(): boolean {
   return getDatabase().prepare("SELECT value FROM settings WHERE key = 'danmaku_submission_open'").get()?.value === 'true';
 }
@@ -28,7 +30,7 @@ function phraseKey(value: string): string {
   return value.normalize('NFKC').toLowerCase().trim().replace(/[!?。，,.~]+$/, '').trim();
 }
 
-function blockKey(value: string): string {
+export function blockKey(value: string): string {
   return value.normalize('NFKC').toLowerCase().replace(new RegExp('[\\s\\p{P}\\p{Cf}]', 'gu'), '');
 }
 
@@ -95,7 +97,7 @@ export function reviewDanmaku(content: string, settings: DanmakuSettings['modera
   const phrase = phraseKey(content);
   const allowed = settings.allowPhrases.find(term => phrase === phraseKey(term));
   if (allowed) return { status: 'approved', source: 'auto', reason: `完整匹配通过短句：${allowed}` };
-  return { status: 'pending', source: 'auto', reason: '未命中明确规则，等待人工审核' };
+  return { status: 'pending', source: 'auto', reason: RULES_UNDECIDED };
 }
 
 export function guardDay(now = Date.now()): string {

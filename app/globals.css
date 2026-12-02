@@ -43,40 +43,32 @@ body {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background-image: var(--festival-tint), url('/theme/city-soft.webp');
+  background-image: var(--festival-tint), var(--festival-image);
   background-position: center;
   background-size: cover;
 }
 
 .festival-backdrop {
-  --festival-base: #e6d5ce;
-  --festival-tint: linear-gradient(155deg, rgba(252, 240, 225, .74), rgba(235, 217, 222, .68));
+  --festival-base: #211923;
+  --festival-tint: linear-gradient(145deg, rgba(11, 12, 20, .74), rgba(48, 24, 40, .65));
+  --festival-image: url('/theme/center-screen.webp');
+}
+
+.festival-home-card {
+  background: rgba(235, 222, 211, .94);
+  border: 1px solid rgba(255, 245, 234, .78);
+  box-shadow: 0 22px 60px rgba(7, 6, 12, .35);
 }
 
 .festival-stage-backdrop {
   --festival-base: #160d16;
   --festival-tint: linear-gradient(150deg, rgba(18, 9, 20, .81), rgba(29, 13, 24, .75));
+  --festival-image: url('/theme/city-soft.webp');
 }
 
 @media (max-width: 640px) {
-  .festival-backdrop::before,
-  .festival-stage-backdrop::before {
-    background-image: var(--festival-tint), url('/theme/city-portrait.webp');
-  }
-}
-
-.festival-projection-backdrop {
-  background-color: #07100d;
-  background-image: linear-gradient(rgba(5, 10, 15, .62), rgba(5, 10, 15, .87)), url('/theme/city.webp');
-  background-position: center;
-  background-size: cover;
-  background-attachment: fixed;
-}
-
-@media (max-width: 640px) {
-  .festival-projection-backdrop {
-    background-image: linear-gradient(rgba(5, 10, 15, .60), rgba(5, 10, 15, .86)), url('/theme/city-portrait.webp');
-    background-attachment: scroll;
+  .festival-stage-backdrop {
+    --festival-image: url('/theme/city-portrait.webp');
   }
 }
 

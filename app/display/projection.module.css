@@ -1,0 +1,130 @@
+.viewport {
+  display: grid;
+  place-items: center;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: #070e12;
+}
+
+.screen {
+  container-type: inline-size;
+  width: min(100vw, 40vh);
+  width: min(100vw, 40dvh);
+  aspect-ratio: 2 / 5;
+  color: #fff5eb;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 8cqw 7cqw 7cqw;
+}
+
+.programs {
+  background-image: linear-gradient(180deg, #08151cda, #08151c35 42%, #08151cb8), url('/左屏.png');
+}
+
+.danmaku {
+  background-image: linear-gradient(180deg, #08151cda, #08151c18 42%, #08151cb8), url('/右屏.png');
+}
+
+.title {
+  margin: 0 0 5cqw;
+  padding: 0 0 3cqw;
+  border-bottom: 1px solid #b5e0dc70;
+  font-size: 8cqw;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: .08em;
+  text-shadow: 0 2px 6px #000;
+}
+
+.list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1.6cqw;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.list::-webkit-scrollbar {
+  display: none;
+}
+
+.bottom {
+  justify-content: flex-end;
+  justify-content: safe flex-end;
+}
+
+.program,
+.message {
+  flex: none;
+  padding: 2.4cqw 3cqw;
+  border: 1px solid #b5e0dc22;
+  background: #0c2027ed;
+  font-size: 4.7cqw;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.program {
+  display: grid;
+  grid-template-columns: 2.3em minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: .35em;
+}
+
+.number {
+  color: #afd8d3;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.subprogram {
+  margin-inline-start: 4cqw;
+  font-size: 4.1cqw;
+}
+
+.completed {
+  color: #cad7d8;
+  background: #0c2027e8;
+}
+
+.program[aria-current="true"] {
+  color: #10272d;
+  background: #c7eee4;
+  border-color: #e8fff5;
+}
+
+.program[aria-current="true"] .number {
+  color: #285d59;
+}
+
+.message {
+  animation: arrive 220ms ease-out both;
+}
+
+.status {
+  padding: 2.4cqw 3cqw;
+  background: #0c2027e8;
+  font-size: 4.1cqw;
+  line-height: 1.4;
+}
+
+@keyframes arrive {
+  from { opacity: 0; transform: translateY(8%); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .message { animation: none; }
+}

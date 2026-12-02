@@ -1,5 +1,6 @@
 'use client';
 
+import SiteFooter from '@/components/SiteFooter';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
@@ -93,14 +94,7 @@ export default function AdminLoginPage() {
           </a>
         </div>
         
-        {/* 制作信息 */}
-        <div className="text-center mt-6">
-          <p className="text-sm text-gray-800 drop-shadow-md">
-            © 2025 <a href="https://www.weitao-jiang.cn" target="_blank" rel="noopener noreferrer" className="hover:underline">江玮陶</a>
-            {' | '}
-            <a href="https://github.com/CBDT-JWT/lveying" target="_blank" rel="noopener noreferrer" className="hover:underline">Github</a>
-          </p>
-        </div>
+        <SiteFooter className="mt-6 text-gray-800 drop-shadow-md" />
       </div>
     </div>
   );

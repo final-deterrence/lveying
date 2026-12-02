@@ -1,5 +1,6 @@
 'use client';
 
+import SiteFooter from '@/components/SiteFooter';
 import GuestNavBar from '@/components/GuestNavBar';
 import MarkdownRenderer from '@/components/MarkdownRenderer';
 import { useEffect, useState } from 'react';
@@ -32,7 +33,7 @@ export default function CreditsPage() {
       {/* 导航栏 */}
       <GuestNavBar />
 
-      <div className="max-w-2xl mx-auto px-4 pt-20">
+      <div className="max-w-2xl mx-auto px-4 pb-24 pt-4 sm:pb-0 sm:pt-20">
         <div className="backdrop-blur-lg bg-white/30 rounded-2xl border border-white/20 shadow-2xl p-4 sm:p-8">
           <h1 className="text-3xl font-bold text-gray-800 drop-shadow-lg mb-6 text-center">
             工作人员表
@@ -51,14 +52,7 @@ export default function CreditsPage() {
           </div>
         </div>
         
-        {/* 制作信息 */}
-        <div className="text-center mt-4 pb-4">
-          <p className="text-sm text-gray-800 drop-shadow-md">
-            © 2025 <a href="https://www.weitao-jiang.cn" target="_blank" rel="noopener noreferrer" className="hover:underline">江玮陶</a>
-            {' | '}
-            <a href="https://github.com/CBDT-JWT/lveying" target="_blank" rel="noopener noreferrer" className="hover:underline">Github</a>
-          </p>
-        </div>
+        <SiteFooter className="mt-4 pb-4 text-[#f1e4d8] drop-shadow-md" />
       </div>
     </div>
   );

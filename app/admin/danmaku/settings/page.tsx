@@ -15,6 +15,7 @@ export default function DanmakuSettingsPage() {
   const [allowText, setAllowText] = useState('');
   const [blockText, setBlockText] = useState('');
   const [stats, setStats] = useState<GuardStats | null>(null);
+  const [aiMode, setAiMode] = useState<'off' | 'shadow' | 'auto'>('off');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -37,6 +38,7 @@ export default function DanmakuSettingsPage() {
       setAllowText(data.settings.moderation.allowPhrases.join('\n'));
       setBlockText(data.settings.moderation.blockTerms.join('\n'));
       setStats(data.stats);
+      setAiMode(data.aiMode ?? 'off');
     }).catch(() => { if (!controller.signal.aborted) setError('获取配置失败，请刷新页面重试'); });
     return () => controller.abort();
   }, [router]);
@@ -116,7 +118,7 @@ export default function DanmakuSettingsPage() {
               <button type="button" onClick={refreshStats} className="text-blue-700">刷新统计</button>
             </div>
             <div className="grid grid-cols-3 gap-3 text-center">
-              {[[stats.rateLimited, '超出频率'], [stats.duplicates, '重复内容'], [stats.banned, '已封禁 IP 的请求']].map(([count, label]) => (
+              {[[stats.rateLimited, '超出频率'], [stats.duplicates, '重复内容'], [stats.banned, '发送受限的请求']].map(([count, label]) => (
                 <div key={label} className="rounded-lg bg-slate-50 p-3"><p className="text-2xl font-bold">{count}</p><p className="text-sm">{label}</p></div>
               ))}
             </div>
@@ -147,7 +149,8 @@ export default function DanmakuSettingsPage() {
               <h2 className="text-lg font-semibold">自动审核辅助</h2>
               <label className="flex gap-2 items-center"><input type="checkbox" checked={settings.moderation.enabled}
                 onChange={event => { setSettings({ ...settings, moderation: { ...settings.moderation, enabled: event.target.checked } }); setPreview(null); setNotice(''); }} />启用规则审核</label>
-              <p className="text-sm text-gray-600">优先拦截禁用词；完整匹配允许短句才自动通过；其他内容交给人工。关闭后，新弹幕全部待审。词表无法覆盖所有语境和变体。</p>
+              <p className="text-sm text-gray-600">本地规则先检查拦截词和允许短句。关闭规则审核后，新弹幕全部待审。</p>
+              <p className="text-sm text-gray-700">AI 审核模式 {aiMode === 'auto' ? '安全内容自动通过，有问题的内容直接删除' : aiMode === 'shadow' ? '仅提供建议' : '已关闭'}</p>
               <div className="grid sm:grid-cols-2 gap-4">
                 <label>自动通过短句（每行一条，最多 200 条）<textarea rows={8} className={fieldClass} value={allowText}
                   onChange={event => { setAllowText(event.target.value); setPreview(null); setNotice(''); }} />
@@ -157,7 +160,7 @@ export default function DanmakuSettingsPage() {
                   <span className="text-sm text-gray-600">包含即拦截，忽略大小写、全半角、空白和分隔标点；管理员可复核误判。</span></label>
               </div>
               <div className="rounded-lg bg-slate-50 p-4 space-y-2">
-                <label htmlFor="sample">用当前编辑中的规则试审（不发送弹幕）</label>
+                <label htmlFor="sample">试审内容（含当前规则和已启用的 AI）</label>
                 <div className="flex gap-2"><input id="sample" maxLength={40} className={fieldClass} value={sample}
                   onChange={event => { setSample(event.target.value); setPreview(null); }} placeholder="例如：加油！" />
                   <button type="button" disabled={testing || !sample.trim()} onClick={testSample}

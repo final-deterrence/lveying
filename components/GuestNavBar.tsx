@@ -23,7 +23,7 @@ export default function GuestNavBar({ dark = false }: { dark?: boolean }) {
   const icon = `h-7 w-7 max-w-full object-contain sm:h-8 sm:w-8${dark ? ' invert opacity-90' : ''}`;
 
   return (
-    <nav aria-label="观众导航" className={`fixed inset-x-0 top-0 z-50 border-b shadow-lg backdrop-blur-lg ${chrome}`}>
+    <nav aria-label="观众导航" className={`fixed inset-x-0 bottom-0 z-50 border-t pb-[env(safe-area-inset-bottom)] shadow-lg backdrop-blur-lg sm:bottom-auto sm:top-0 sm:border-b sm:border-t-0 sm:pb-0 ${chrome}`}>
       <div className="mx-auto grid max-w-2xl grid-cols-[minmax(0,1fr)_minmax(0,5fr)_minmax(0,1fr)] items-center justify-items-center px-2 py-3 sm:px-4">
         {/* 返回按钮 */}
         <button
