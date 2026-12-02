@@ -54,10 +54,15 @@ body {
   --festival-image: url('/theme/center-screen.webp');
 }
 
-.festival-home-card {
-  background: rgba(235, 222, 211, .94);
+.festival-backdrop::before {
+  inset: -48px;
+  filter: blur(16px);
+}
+
+.festival-panel {
+  background-color: #f1e6dc;
   border: 1px solid rgba(255, 245, 234, .78);
-  box-shadow: 0 22px 60px rgba(7, 6, 12, .35);
+  box-shadow: 0 12px 32px rgba(7, 6, 12, .28);
 }
 
 .festival-stage-backdrop {

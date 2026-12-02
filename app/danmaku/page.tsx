@@ -112,7 +112,7 @@ export default function DanmakuPage() {
 
       <div className="max-w-2xl mx-auto px-4 pt-4 pb-24 sm:pt-20 sm:pb-8 space-y-6">
         {/* 上半部分：最近弹幕展示 */}
-        <div className="backdrop-blur-lg bg-white/30 rounded-2xl border border-white/20 shadow-2xl p-4 sm:p-6">
+        <div className="festival-panel rounded-2xl p-4 sm:p-6">
           {loading ? (
             <div className="text-center py-8">
               <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-purple-500 border-t-transparent"></div>
@@ -162,7 +162,7 @@ export default function DanmakuPage() {
         </div>
 
         {/* 下半部分：发送弹幕 */}
-        <div className="backdrop-blur-lg bg-white/30 rounded-2xl border border-white/20 shadow-2xl p-4 sm:p-6">
+        <div className="festival-panel rounded-2xl p-4 sm:p-6">
           {submissionOpen ? (
             <form onSubmit={handleSubmit}>
               <div className="flex items-center gap-3">

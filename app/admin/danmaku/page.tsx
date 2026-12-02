@@ -321,7 +321,7 @@ export default function AdminDanmakuPage() {
       <div 
         className="festival-backdrop min-h-screen flex items-center justify-center"
       >
-        <div className="text-gray-800 text-xl font-semibold drop-shadow-lg backdrop-blur-lg bg-white/30 rounded-2xl border border-white/20 p-8">
+        <div className="festival-panel rounded-2xl p-8 text-xl font-semibold text-gray-900">
           加载中...
         </div>
       </div>
@@ -333,7 +333,7 @@ export default function AdminDanmakuPage() {
       className="festival-backdrop min-h-screen p-4"
     >
       <div className="max-w-4xl mx-auto">
-        <div className="backdrop-blur-lg bg-white/30 rounded-2xl border border-white/20 shadow-2xl p-4 sm:p-6">
+        <div className="festival-panel rounded-2xl p-4 text-gray-900 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
             <div className="flex flex-wrap items-center gap-4">
               <h1 className="text-2xl font-bold text-gray-800 drop-shadow-lg">弹幕管理</h1>

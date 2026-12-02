@@ -334,7 +334,7 @@ export default function AdminProgramsPage() {
         <div className="max-w-6xl mx-auto">
           <div className="text-center py-12">
             <div className="inline-block animate-spin rounded-full h-12 w-12 border-4 border-green-500 border-t-transparent"></div>
-            <p className="mt-4 text-gray-600">加载节目列表...</p>
+            <p className="mt-4 text-[#f1e4d8]">加载节目列表...</p>
           </div>
         </div>
       </div>
@@ -347,7 +347,7 @@ export default function AdminProgramsPage() {
         {/* 标题和进度 */}
         <div className="mb-8">
           <div className="flex items-center justify-between">
-            <h1 className="text-3xl font-bold text-gray-800">节目管理</h1>
+            <h1 className="text-3xl font-bold text-[#f1e4d8]">节目管理</h1>
             <button
               onClick={() => router.push('/admin/dashboard')}
               className="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors"

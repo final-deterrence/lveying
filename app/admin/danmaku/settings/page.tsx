@@ -106,7 +106,7 @@ export default function DanmakuSettingsPage() {
     <main className="festival-backdrop min-h-screen p-4 text-gray-800">
       <div className="max-w-4xl mx-auto space-y-6">
         <div className="flex flex-wrap justify-between gap-3 items-center">
-          <h1 className="text-2xl font-bold">限流与自动审核</h1>
+          <h1 className="text-2xl font-bold text-[#f1e4d8]">限流与自动审核</h1>
           <Link href="/admin/danmaku" className="rounded-lg bg-white px-4 py-2 shadow-sm">返回弹幕管理</Link>
         </div>
         {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-700">{error}</p>}

@@ -88,7 +88,7 @@ export default function ChangePasswordPage() {
       <div 
         className="festival-backdrop min-h-screen flex items-center justify-center"
       >
-        <div className="text-gray-800 text-xl font-semibold drop-shadow-lg backdrop-blur-lg bg-white/30 rounded-2xl border border-white/20 p-8">
+        <div className="festival-panel rounded-2xl p-8 text-xl font-semibold text-gray-900">
           验证中...
         </div>
       </div>
@@ -100,12 +100,12 @@ export default function ChangePasswordPage() {
       className="festival-backdrop min-h-screen p-4"
     >
       <div className="max-w-2xl mx-auto pt-8">
-        <div className="backdrop-blur-lg bg-white/30 rounded-2xl border border-white/20 shadow-2xl p-8">
-          <div className="flex items-center justify-between mb-6">
-            <h1 className="text-3xl font-bold text-gray-800 drop-shadow-lg">修改密码</h1>
+        <div className="festival-panel rounded-2xl p-5 text-gray-900 sm:p-8">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-2xl font-bold sm:text-3xl">修改密码</h1>
             <Link
               href="/admin/dashboard"
-              className="px-4 py-2 backdrop-blur-md bg-white/20 border border-white/30 text-gray-800 rounded-xl hover:bg-white/30 transition-all"
+              className="rounded-xl border border-stone-400 px-4 py-2 hover:bg-white/60"
             >
               返回控制台
             </Link>
@@ -113,11 +113,13 @@ export default function ChangePasswordPage() {
 
           <form onSubmit={handleSubmit} className="space-y-6">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label htmlFor="current-password" className="mb-2 block text-sm font-medium text-gray-700">
                 当前密码
               </label>
               <input
+                id="current-password"
                 type="password"
+                autoComplete="current-password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
                 className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 text-gray-900"
@@ -127,11 +129,13 @@ export default function ChangePasswordPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label htmlFor="new-password" className="mb-2 block text-sm font-medium text-gray-700">
                 新密码
               </label>
               <input
+                id="new-password"
                 type="password"
+                autoComplete="new-password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 text-gray-900"
@@ -141,11 +145,13 @@ export default function ChangePasswordPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label htmlFor="confirm-password" className="mb-2 block text-sm font-medium text-gray-700">
                 确认新密码
               </label>
               <input
+                id="confirm-password"
                 type="password"
+                autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 text-gray-900"
@@ -155,9 +161,9 @@ export default function ChangePasswordPage() {
             </div>
 
             {error && (
-              <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl">
+              <p role="alert" className="text-sm font-medium text-red-800">
                 {error}
-              </div>
+              </p>
             )}
 
             {message && (
@@ -169,20 +175,14 @@ export default function ChangePasswordPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 backdrop-blur-md bg-white/20 border border-white/30 text-gray-800 rounded-xl font-semibold hover:bg-white/30 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full rounded-xl bg-[#743a43] py-3 font-semibold text-white hover:bg-[#633139] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#743a43] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {loading ? '修改中...' : '确认修改'}
             </button>
           </form>
-
-          <div className="mt-6 p-4 bg-blue-50 rounded-xl">
-            <p className="text-sm text-blue-800">
-              <strong>注意：</strong>修改密码后需要重新登录。请妥善保管新密码。
-            </p>
-          </div>
         </div>
 
-        <SiteFooter className="mt-8 text-gray-300" />
+        <SiteFooter className="mt-8 text-[#f1e4d8]" />
       </div>
     </div>
   );

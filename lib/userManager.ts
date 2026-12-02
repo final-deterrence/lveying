@@ -1,6 +1,8 @@
 import bcrypt from 'bcryptjs';
 import { isConfiguredDevelopmentPassword, isLegacyDefaultAdminHash, isRetiredAdminPassword } from './adminPassword';
-import { getDatabase } from './database';
+import { getDatabase, transaction } from './database';
+
+const manuallySetAdminPassword = 'manually_set_admin_password';
 
 interface User {
   username: string;
@@ -21,16 +23,28 @@ export class UserManager {
     if (!user) return false;
     if (username === 'admin' && (isLegacyDefaultAdminHash(user.passwordHash) || isRetiredAdminPassword(password))
       && !isConfiguredDevelopmentPassword(password)) {
-      return false;
+      const explicit = getDatabase().prepare('SELECT value FROM metadata WHERE key = ?').get(manuallySetAdminPassword);
+      if (explicit?.value !== user.passwordHash) return false;
     }
     return bcrypt.compare(password, user.passwordHash);
   }
 
   async updatePassword(username: string, newPassword: string): Promise<boolean> {
-    if (username === 'admin' && isRetiredAdminPassword(newPassword)) return false;
     const hash = await bcrypt.hash(newPassword, 10);
-    return getDatabase().prepare('UPDATE users SET passwordHash = ?, updatedAt = ? WHERE username = ?')
-      .run(hash, new Date().toISOString(), username).changes > 0;
+    const db = getDatabase();
+    return transaction(db, () => {
+      const updated = db.prepare('UPDATE users SET passwordHash = ?, updatedAt = ? WHERE username = ?')
+        .run(hash, new Date().toISOString(), username).changes > 0;
+      if (updated && username === 'admin') {
+        // Scope the explicit selection to this hash so an earlier selection cannot enable a default account.
+        if (isRetiredAdminPassword(newPassword)) {
+          db.prepare('INSERT OR REPLACE INTO metadata (key, value) VALUES (?, ?)').run(manuallySetAdminPassword, hash);
+        } else {
+          db.prepare('DELETE FROM metadata WHERE key = ?').run(manuallySetAdminPassword);
+        }
+      }
+      return updated;
+    });
   }
 
   async createUser(username: string, password: string, role = 'user'): Promise<boolean> {

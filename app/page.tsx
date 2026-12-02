@@ -22,7 +22,7 @@ export default function Home() {
       {cookies().get(festivalComicVisitKey)?.value !== '1' && <FestivalComicIntro />}
       <GuestNavBar />
       <main className="mx-auto max-w-2xl px-4 pb-24 pt-4 sm:pb-8 sm:pt-24">
-        <article className="festival-home-card space-y-5 rounded-2xl p-4 sm:space-y-6 sm:p-6">
+        <article className="festival-panel space-y-5 rounded-2xl p-4 sm:space-y-6 sm:p-6">
           <Image src="/theme/poster.webp" alt="无间道学生节主海报" width={1440} height={2160}
             priority unoptimized className="mx-auto h-auto w-full max-w-sm rounded-xl shadow-lg" />
 

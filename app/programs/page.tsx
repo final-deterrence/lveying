@@ -96,7 +96,7 @@ export default function ProgramsPage() {
       <GuestNavBar />
 
       <div className="max-w-2xl mx-auto px-4 pb-24 pt-4 sm:pb-0 sm:pt-20">
-        <div className="backdrop-blur-lg bg-white/30 rounded-2xl border border-white/20 shadow-2xl p-4 sm:p-6">
+        <div className="festival-panel rounded-2xl p-4 sm:p-6">
           <h1 className="text-2xl font-bold text-gray-800 drop-shadow-lg mb-6 text-center">节目列表</h1>
 
           {loading ? (

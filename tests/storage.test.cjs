@@ -111,10 +111,6 @@ test('管理员登录须配置密钥，新数据库可在配置初始密码后�
   assert.equal(loginResponse.status, 200);
   const { token } = await loginResponse.json();
   assert.equal(verifyToken(token).role, 'admin');
-  assert.equal((await changePassword(request('change-password', {
-    currentPassword: initialPassword, newPassword: 'admin123',
-  }, { Authorization: `Bearer ${token}` }))).status, 400);
-
   delete process.env.JWT_SECRET;
   assert.equal(verifyToken(token), null);
   assert.equal((await signIn(initialPassword)).status, 503);
@@ -128,6 +124,17 @@ test('管理员登录须配置密钥，新数据库可在配置初始密码后�
   delete process.env.ADMIN_INITIAL_PASSWORD;
   reloadDatabase();
   assert.equal((await signIn(initialPassword)).status, 200);
+
+  const change = (currentPassword, newPassword) => changePassword(request(
+    'change-password', { currentPassword, newPassword }, { Authorization: `Bearer ${token}` },
+  ));
+  assert.equal((await change('wrong-password', 'admin123')).status, 400);
+  assert.equal((await change(initialPassword, 'admin123')).status, 200);
+  reloadDatabase();
+  assert.equal((await signIn('admin123')).status, 200);
+  assert.equal((await signIn(initialPassword)).status, 401);
+  assert.equal((await change('admin123', initialPassword)).status, 200);
+  assert.equal((await signIn('admin123')).status, 401);
 });
 
 test('升级时禁用旧默认密码，配置初始密码后替换旧版自动生成的账号凭据', async t => {

@@ -218,7 +218,7 @@ export default function LotteryConfigPage() {
       <div 
         className="festival-backdrop min-h-screen flex items-center justify-center bg-cover bg-center bg-no-repeat"
       >
-        <div className="text-gray-800 text-xl drop-shadow-lg">加载中...</div>
+        <div className="text-xl text-[#f1e4d8]">加载中...</div>
       </div>
     );
   }
@@ -228,7 +228,7 @@ export default function LotteryConfigPage() {
       className="festival-backdrop min-h-screen p-4 bg-cover bg-center bg-no-repeat"
     >
       <div className="max-w-6xl mx-auto">
-        <div className="backdrop-blur-lg bg-white/30 border border-white/20 rounded-2xl shadow-2xl p-4 sm:p-6">
+        <div className="festival-panel rounded-2xl p-4 text-gray-900 sm:p-6">
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
             <h1 className="text-2xl font-bold text-gray-800 drop-shadow-lg">抽奖设置</h1>
             <div className="flex flex-wrap gap-2 sm:gap-3">

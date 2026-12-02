@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
 import { verifyToken, getTokenFromRequest } from '@/lib/auth';
-import { isRetiredAdminPassword } from '@/lib/adminPassword';
 import { userManager } from '@/lib/userManager';
 
 export async function POST(request: Request) {
@@ -37,10 +36,6 @@ export async function POST(request: Request) {
       );
     }
 
-    if (isRetiredAdminPassword(newPassword)) {
-      return NextResponse.json({ error: '请勿使用旧版默认密码' }, { status: 400 });
-    }
-
     const isCurrentPasswordValid = await userManager.verifyPassword('admin', currentPassword);
     
     if (!isCurrentPasswordValid) {
@@ -61,7 +56,7 @@ export async function POST(request: Request) {
     
     return NextResponse.json({ 
       success: true,
-      message: '密码修改成功！请使用新密码重新登录。'
+      message: '密码修改成功'
     });
 
   } catch (error) {
