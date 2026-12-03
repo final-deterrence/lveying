@@ -299,3 +299,260 @@ export function drawFigure(g,kind,x,footY,scale,facing,pose,t,ink,clothLight=0) 
   if (!visitor) g.fill(fedoraViews[index]);
   g.restore();
 }
+
+// Feet and head marks use the same floor coordinates as the art. The camera can
+// move from a full figure to its profile without exchanging either drawing.
+export const rooftopLookoutPose = { a: [-16, -1.2], b: [9, 0] };
+const lookoutHead = { x: 1.5, y: -154.8, tilt: .032 };
+function placedNose({ x, y, tilt }, [nx, ny], height = 1) {
+  return [x + nx * Math.cos(tilt) - ny * Math.sin(tilt),
+    (y + nx * Math.sin(tilt) + ny * Math.cos(tilt)) * height];
+}
+export const rooftopLookoutNose = placedNose(lookoutHead, castHeads.short.nose);
+const lookoutFace = faceAt(castHeads.short, 69);
+const lookoutHat = new Path2D(
+  'M-18.6 -25.9 Q-16.95 -25.225 -14.79375 -25.16875 C-13.56 -25.136 -13.19 -25.55 -12.88 -26.6 '
+  + 'L-11.2 -32.2 Q-10.3 -35 -7.8 -35.1 '
+  + 'C-5.9 -35.3 -2.2 -33.9 .3 -34.2 C3.4 -34.6 5.8 -35.4 8.2 -34.6 '
+  + 'Q10.6 -33.8 12.2 -26.6 C14.6 -25.4 18.4 -24.1 20 -22.8 Q21.2 -21.6 19.4 -21.6 '
+  + 'C12.3 -21.4 3.1 -23.4 -4.7 -23.2 Q-9.2 -23.14 -11.3 -22.42 Q-11.86 -21.02 -11.78 -18.38 '
+  + 'C-12.45 -19.07 -12.6 -20.37 -12.72 -21.51 C-12.83 -22.55 -13.04 -23.11 -13.875 -23.175 '
+  + 'C-16.425 -23.375 -18.3 -23.85 -19 -24.8 Q-19.9 -25.9 -18.6 -25.9Z'
+);
+const lookoutHatBand = new Path2D('M-12 -28 Q.2 -28.1 11.7 -26.9 L12.6 -25.3 Q-.7 -26.9 -12.7 -26Z');
+const lookoutCoat = new Path2D(
+  'M-11.2 -157.8 Q-7.9 -157.5 -3.6 -154.1 L4.6 -151.8 L8.1 -154.8 L10 -151.1 '
+  + 'C15.6 -149.6 20.6 -147.9 21.3 -143.6 C22.3 -136.3 19.2 -125.4 17.6 -116.4 '
+  + 'Q15.6 -106.7 16.7 -96.3 C17.8 -82.4 19.3 -66.7 21.9 -54.9 '
+  + 'Q16 -52.3 6 -51.8 L2 -53 L.2 -59.4 L-.9 -51.1 Q-11 -49.2 -26.7 -52.2 '
+  + 'C-24.4 -65.9 -20.8 -83.7 -19.8 -95.2 Q-18.6 -106.7 -21 -119.2 '
+  + 'L-23.8 -136.8 Q-25.3 -145.6 -20.5 -148.8 Q-17.8 -150.5 -12 -152.8Z'
+);
+const lookoutLapel = new Path2D(
+  'M-10.9 -157.3 Q-5.8 -152.7 .7 -150.6 L5.3 -147.5 L3.1 -146 '
+  + 'L5.3 -143.9 Q4.6 -138 1.9 -132.5 L2.4 -143 Q-.3 -146.3 -5.8 -148.5Z'
+);
+const lookoutPocket = new Path2D('M-17.2 -97.7 L-5.6 -104.1 L-5.1 -103 L-16.7 -96.3Z');
+const lookoutVent = new Path2D('M-14.9 -90.3 Q-15.2 -74 -21.1 -53.4 L-15.1 -52.4 Q-13.8 -66.9 -14.9 -90.3Z');
+const lookoutCoatFront = new Path2D('M2 -132.4 Q2.4 -114.8 .4 -96.5 L-.8 -63.2 L.2 -59.4 L1.1 -95.2 Q3.1 -118.4 2 -132.4Z');
+const lookoutPocketSleeve = new Path2D(
+  'M-19.8 -148.9 Q-24.2 -148.5 -25.7 -142.6 C-27.1 -135.4 -30 -128 -32.2 -121.3 '
+  + 'Q-34.1 -115.3 -31.4 -112.8 C-26.9 -108 -21.2 -102.7 -15.9 -98.4 '
+  + 'L-9.6 -101.7 Q-16.8 -110.1 -23.2 -117.6 C-19.1 -125.3 -14.6 -133.2 -13.8 -139.6 '
+  + 'Q-13.1 -146.3 -19.8 -148.9Z'
+);
+const lookoutHangingSleeve = new Path2D(
+  'M12.3 -147.1 Q20.5 -149.3 23.3 -141.7 C25.5 -135.7 27.1 -125.8 28.1 -118.9 '
+  + 'Q29.3 -114.7 28.4 -111.2 L26.4 -91.1 Q23.6 -90.1 19.8 -91.5 '
+  + 'L20.9 -108.9 Q21.5 -112.8 19.2 -116.3 L12.5 -133Z'
+);
+const lookoutHand = new Path2D(
+  'M21.52 -92.15 L25.28 -92.15 C25.01 -90.56 24.93 -89.6 25.25 -88.2 '
+  + 'C25.72 -86.72 25.52 -85.05 24.96 -83.28 Q24.46 -81.61 23.96 -81.6 '
+  + 'Q23.66 -81.6 23.59 -82.05 C23.14 -81.08 22.63 -80.09 22.11 -79.93 '
+  + 'Q21.56 -79.74 21.33 -80.25 C20.99 -80.85 21.32 -82.17 21.55 -83.52 '
+  + 'Q21.8 -84.98 21.56 -85.06 Q21.32 -85.13 20.91 -84.34 Q20.37 -83.52 19.92 -84.13 '
+  + 'C19.41 -84.78 19.97 -86.34 20.55 -87.63 Q21.42 -89.34 21.52 -92.15Z'
+);
+const lookoutRearLeg = new Path2D(
+  'M-13.5 -89.2 L3.2 -88.5 C2.2 -71.4 -2.3 -53.6 -7.3 -42.3 '
+  + 'C-10.3 -31.4 -12.7 -20 -10.6 -10.7 L-9.7 -8.6 Q-15.3 -6.7 -22.6 -8.6 '
+  + 'L-23.4 -11.1 C-22.3 -24 -21.1 -36.1 -18.2 -47.3 Q-15.2 -67.9 -13.5 -89.2Z'
+);
+const lookoutFrontLeg = new Path2D(
+  'M-1.2 -90.5 L15.5 -90.8 C16.7 -77.4 15 -62.7 13.5 -47.9 '
+  + 'C13.9 -35.9 13.3 -20.3 15.1 -11.3 L16.7 -8.4 Q13.7 -6.4 2.8 -6.9 '
+  + 'L1.9 -9.4 L3.2 -12.4 C3.5 -26.2 .4 -35.8 -.2 -47.8 Q-1.6 -72.5 -1.2 -90.5Z'
+);
+
+export function drawRooftopLookout(g, x, footY, scale, facing, ink, light = 0) {
+  g.save();
+  g.translate(x, footY);
+  g.scale(scale * facing, scale);
+  g.fillStyle = ink;
+  for (const [foot, leg, shoeWidth] of [[rooftopLookoutPose.a, lookoutRearLeg, .79], [rooftopLookoutPose.b, lookoutFrontLeg, 1]]) {
+    g.save();
+    g.translate(...foot);
+    g.scale(shoeWidth, 1);
+    g.fill(shoe);
+    g.restore();
+    g.fill(leg);
+  }
+  reflectedCloth(g, lookoutFrontLeg, '#445554', .15 * light);
+
+  g.fill(lookoutHand);
+  reflectedCloth(g, lookoutHand, '#7e8980', .21 * light);
+  g.fill(lookoutHangingSleeve);
+  reflectedCloth(g, lookoutHangingSleeve, '#465453', .28 * light);
+  g.fill(lookoutCoat);
+  if (light > 0) {
+    const cloth = g.createLinearGradient(-23, -143, 22, -112);
+    cloth.addColorStop(0, '#9caa9b40');
+    cloth.addColorStop(.52, '#75867d24');
+    cloth.addColorStop(1, '#8f97830a');
+    reflectedCloth(g, lookoutCoat, cloth, light);
+    reflectedCloth(g, lookoutVent, '#849586', .13 * light);
+    reflectedCloth(g, lookoutLapel, '#8b9a8b', .22 * light);
+    reflectedCloth(g, lookoutCoatFront, '#0a151a', .33 * light);
+  }
+  g.fill(lookoutPocketSleeve);
+  reflectedCloth(g, lookoutPocketSleeve, '#647674', .22 * light);
+  reflectedCloth(g, lookoutPocket, '#78847a', .18 * light);
+
+  g.translate(lookoutHead.x, lookoutHead.y);
+  g.rotate(lookoutHead.tilt);
+  g.fill(lookoutFace);
+  g.fill(lookoutHat);
+  reflectedCloth(g, lookoutHatBand, '#687a73', .19 * light);
+  g.restore();
+}
+
+// The B04 rooftop guest holds the same stance in the reflection, wide shot and close-up.
+export const rooftopGuestPose = { a: [-18, -.8], b: [17, 0], height: 1.012 };
+const rooftopGuestHead = { x: 1.9468, y: -152.4, tilt: .05 };
+export const rooftopGuestNose = placedNose(rooftopGuestHead, castHeads.long.nose, rooftopGuestPose.height);
+const rooftopGuestFace = faceAt(castHeads.long, 65);
+const rooftopGuestHair = new Path2D(
+  'M-15 -15 Q-17 -20 -15 -27 Q-14 -32 -8 -34 Q-5 -37 .5 -36 Q-.5 -35 -1 -34 Q6 -37 10 -32 '
+  + 'Q13 -30 15.3 -25 Q12.7 -26.5 11.3 -27 Q12.4 -24 10 -21.7 Q9.7 -24 7.8 -25 Q7 -22 5 -21 '
+  + 'Q5.7 -25 3 -27 Q-1 -22 -6.9 -19 Q-7.7 -15 -4.7 -11.4 Q-8.3 -12 -9.5 -9.5 '
+  + 'Q-10.8 -10.1 -11.7 -12.2 Q-13.7 -11 -15.7 -12.7 L-13.3 -14.5Z'
+);
+const rooftopGuestJacket = new Path2D(
+  'M-5.15 -154.3 Q-6.95 -151.3 -10.95 -149.9 C-15.22 -148.4 -18.55 -147.13 -20.22 -144.34 '
+  + 'C-21.77 -141.75 -21.54 -137.4 -20.66 -134.06 C-18.57 -126.14 -15.11 -119.8 -15.11 -113 '
+  + 'C-15.11 -102 -16.41 -84 -17.61 -69.94 '
+  + 'Q-12.61 -68.9 -1 -70.35 Q16.65 -71.5 20.65 -73.9 C20.05 -83 16.39 -102 16.39 -113.2 '
+  + 'C16.89 -125 22.79 -135 22.19 -141.95 Q21.19 -148 8.45 -150.9 L6.25 -155.4 Q1.25 -152.5 -5.15 -154.3Z'
+);
+const rooftopGuestLapel = new Path2D(
+  'M-4.05 -155.9 L-7.15 -146 Q-.75 -139 1.58 -130 L4.58 -118 Q4.58 -134 -1.25 -145Z'
+);
+const rooftopGuestOpening = new Path2D(
+  'M5.25 -153.9 Q14.58 -140 10.58 -127 L7.58 -76 L13.58 -76.4 Q12.58 -112 11.58 -127 L8.25 -144Z'
+);
+const rooftopGuestLegMask = new Path2D('M-16.25 -95 H18.25 Q17.25 -82 45 -63 V8 H-45 V-63 Q-15.25 -82 -16.25 -95Z');
+const rooftopGuestLegs = [
+  {
+    foot: rooftopGuestPose.b, pitch: .016, shoeWidth: 1,
+    shape: new Path2D(
+      'M-3.29 -90.8 C-4.39 -77.4 2.05 -58 3.75 -46 C3.35 -33 10.8 -19.79 9.35 -10.49 '
+      + 'L9.8 -7.44 Q16.42 -5.79 25.2 -7.09 L24.9 -9.19 L23.4 -11.79 '
+      + 'C23.9 -20.79 20.26 -35 19.76 -45.4 C20.46 -54 19.41 -76.4 17.81 -90.4Z'
+    ),
+  },
+  {
+    foot: rooftopGuestPose.a, pitch: 0, shoeWidth: 1.05,
+    shape: new Path2D(
+      'M-16.51 -90.8 C-17.61 -77.4 -23.45 -58.32 -21.75 -46.32 C-22.15 -33.32 -25.25 -20.4 -26.7 -11.1 '
+      + 'L-26.25 -8.05 Q-18.7 -6.4 -9 -7.7 L-9.3 -9.8 L-10.8 -12.4 '
+      + 'C-10.3 -21.4 -3.85 -35.32 -4.35 -45.72 C-3.65 -54.32 6.19 -76.4 4.59 -90.4Z'
+    ),
+  },
+];
+const rooftopGuestLegFold = new Path2D('M.39 -84.4 Q-9.55 -42.32 -14.3 -15.4 L-16.8 -13.5 Q-11.55 -46.32 .39 -84.4Z');
+const rooftopGuestStance = {
+  legShear: 0,
+  far: { shoulder: [17.5841, -142.3937], elbow: [20.3841, -115.0937], wrist: [3.8, -100], palm: .78 },
+  near: { shoulder: [-15.1841, -140.4063], elbow: [-13.5841, -112.5063], wrist: [5.9, -98], palm: .81 },
+};
+const streetGuestStance = {
+  // Shear below the hip so the forward shoe sits under the jacket and the other stays back.
+  legShear: -.13,
+  far: { ...rooftopGuestStance.far, elbow: [31.2, -118.5], wrist: [17.1, -98.8] },
+  near: { ...rooftopGuestStance.near, elbow: [-24.3, -115.6], wrist: [-21.8, -91.8] },
+};
+
+function paintGuestArm(g, { shoulder, elbow, wrist, palm }, near, light) {
+  g.save();
+  g.translate(...wrist);
+  g.rotate(-Math.atan2(wrist[0] - elbow[0], wrist[1] - elbow[1]));
+  g.scale(near ? -.94 : -.88, palm);
+  g.fill(relaxedHand);
+  reflectedCloth(g, relaxedHand, '#79857a', light * (near ? .28 : .20));
+  g.restore();
+
+  const cap = near ? 5.9 : 5.9 * .86;
+  const outline = sleeve(g, ...shoulder, ...elbow, ...wrist, cap, near ? 3.8 : 3.4);
+  if (light <= 0) return;
+  const [x, y] = shoulder;
+  const wash = g.createLinearGradient(x - cap - 3, y, x + cap + 10, y + 15);
+  wash.addColorStop(0, near ? '#a4b1a53b' : '#919d8727');
+  wash.addColorStop(.58, '#82918b1e');
+  wash.addColorStop(1, '#87978a00');
+  reflectedCloth(g, outline, wash, light);
+
+  const forearm = g.createLinearGradient(...elbow, ...wrist);
+  forearm.addColorStop(0, '#71827b0b');
+  forearm.addColorStop(.67, '#8a998e24');
+  forearm.addColorStop(1, '#90a1950c');
+  reflectedCloth(g, outline, forearm, light);
+}
+
+function drawGuest(g, x, footY, scale, facing, ink, light, stance) {
+  g.save();
+  g.translate(x, footY);
+  g.scale(scale * facing, scale * rooftopGuestPose.height);
+  g.fillStyle = ink;
+
+  g.save();
+  if (stance.legShear) g.transform(1, 0, stance.legShear, 1, 90 * stance.legShear, 0);
+  g.clip(rooftopGuestLegMask);
+  for (const { foot, pitch, shoeWidth, shape } of rooftopGuestLegs) {
+    g.save();
+    g.translate(foot[0] + toePivot, foot[1]);
+    g.rotate(pitch);
+    g.translate(-toePivot, 0);
+    g.scale(shoeWidth, 1.02);
+    g.fill(visitorShoe);
+    g.restore();
+    g.fill(shape);
+  }
+  reflectedCloth(g, rooftopGuestLegFold, '#606f6d', .13 * light);
+  g.restore();
+
+  paintGuestArm(g, stance.far, false, light);
+  g.fill(rooftopGuestJacket);
+  if (light > 0) {
+    const wool = g.createLinearGradient(-23.9, -154, 30.1, -98);
+    wool.addColorStop(0, '#aab8a64e');
+    wool.addColorStop(.53, '#899c8d2c');
+    wool.addColorStop(1, '#81938a05');
+    reflectedCloth(g, rooftopGuestJacket, wool, light);
+
+    g.save();
+    g.clip(rooftopGuestJacket);
+    const lapel = g.createLinearGradient(-5.75, -145, 15.58, -118);
+    lapel.addColorStop(0, '#8e9c8c46');
+    lapel.addColorStop(1, '#7f8d8013');
+    reflectedCloth(g, rooftopGuestLapel, lapel, light);
+    reflectedCloth(g, rooftopGuestOpening, '#0b161c70', light);
+    g.restore();
+  }
+
+  g.save();
+  g.translate(rooftopGuestHead.x, rooftopGuestHead.y);
+  g.rotate(rooftopGuestHead.tilt);
+  g.fill(rooftopGuestFace);
+  g.fill(rooftopGuestHair);
+  if (light > 0) {
+    const hairLight = g.createLinearGradient(0, -36, 3, -12);
+    hairLight.addColorStop(0, '#a0aca551');
+    hairLight.addColorStop(.5, '#8c9a8a18');
+    hairLight.addColorStop(1, '#8e9c9300');
+    reflectedCloth(g, rooftopGuestHair, hairLight, 1.18 * light);
+  }
+  g.restore();
+
+  paintGuestArm(g, stance.far, false, light);
+  paintGuestArm(g, stance.near, true, light);
+  g.restore();
+}
+
+export function drawRooftopGuest(g, x, footY, scale, facing, ink, light = 0) {
+  drawGuest(g, x, footY, scale, facing, ink, light, rooftopGuestStance);
+}
+
+export function drawStreetGuest(g, x, footY, scale, facing, ink, light = 0) {
+  drawGuest(g, x, footY, scale, facing, ink, light, streetGuestStance);
+}

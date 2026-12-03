@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import LotteryStage, { type StageCue, type StageFilm } from '@/components/lottery/LotteryStage';
-import { FILM_PLAYBACK_RATE } from '@/public/wujiandao/cues.mjs';
+import { FILM_PLAYBACK_RATE, incomingCall } from '@/public/wujiandao/cues.mjs';
 import { isTicketRange, MAX_TICKET_NUMBER } from '@/public/wujiandao/tickets.mjs';
 import { awards, awardKeys, buildStageView, chapterStart, chapterStarts, formatNumber, initialStage, isSteppedAward, program, restoreRevealOrder, scenes, STAGE_STATE_KEY, type Completed, type DrawRequest, type StageState } from '@/lib/lotteryStage';
 import { useStageBroadcast } from '@/lib/useLotteryStageSync';
@@ -269,7 +269,7 @@ export default function LotteryDisplayPage() {
   }
 
   useEffect(() => {
-    const autoNext: Record<number, [number, number]> = { 0: [1, 12300], 8: [9, 9800], 11: [12, 8100] };
+    const autoNext: Record<number, [number, number]> = { 0: [1, 12300], 8: [9, incomingCall.answerAt * 1000], 11: [12, 8100] };
     const next = autoNext[state.scene];
     if (!config || !next) return;
     const timer = window.setTimeout(() => {
