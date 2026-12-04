@@ -1,0 +1,71 @@
+[
+  {
+    "id": "season28-01",
+    "title": "半衰七乐队《HALF-L7FE》",
+    "performers": [[null, ["刘栩睿", "唐国铭", "叶博宣", "王翀", "罗殷", "黄培钧"]]],
+    "order": 1,
+    "completed": false
+  },
+  {
+    "id": "season28-02",
+    "title": "开场舞《Unbound》",
+    "performers": [[null, ["彭正扬", "黄于倢", "肖怡君", "刘牧杨", "李锦轩", "王晨宇", "纪天然", "姜雅璇", "肖宇淇", "赵相坤", "颜晓沐", "郑志豪", "朱智宸"]]],
+    "order": 2,
+    "completed": false
+  },
+  { "id": "season28-03", "title": "领导致辞", "order": 3, "completed": false },
+  {
+    "id": "season28-04",
+    "title": "舞台剧《安可》",
+    "performers": [[null, ["王俊哲", "张雅雯", "徐健舜", "方睿琪", "李相成", "杨欣达", "张宋阔", "柳橙溢", "高小凯", "贺梓朔", "张志轩", "姜胜凯"]]],
+    "order": 4,
+    "completed": false
+  },
+  {
+    "id": "season28-05",
+    "title": "古典舞《红艳凝香》",
+    "performers": [[null, ["王一帆"]]],
+    "order": 5,
+    "completed": false
+  },
+  { "id": "season28-06", "title": "阿卡贝拉《来者摩羯》", "band_name": "光锥人声乐团", "order": 6, "completed": false },
+  { "id": "season28-07", "title": "第一轮抽奖", "order": 7, "completed": false },
+  { "id": "season28-08", "title": "DV剧《扫AI风暴》", "band_name": "无56班", "order": 8, "completed": false },
+  { "id": "season28-09", "title": "荧光棒舞蹈《丹青渡》", "band_name": "水木界隈", "order": 9, "completed": false },
+  {
+    "id": "season28-10",
+    "title": "相声《相声未来式》",
+    "performers": [[null, ["马征骋", "田晨煦"]]],
+    "order": 10,
+    "completed": false
+  },
+  { "id": "season28-11", "title": "大无限杯／电子之星颁奖", "order": 11, "completed": false },
+  { "id": "season28-12", "title": "教师采访视频", "order": 12, "completed": false },
+  { "id": "season28-13", "title": "管乐合奏《阿拉丁》《爱的协奏曲》", "band_name": "军乐队二队", "order": 13, "completed": false },
+  { "id": "season28-14", "title": "毕业年级联合节目《凤凰花开的路口》《你曾是少年》", "band_name": "无三年级各班同学", "order": 14, "completed": false },
+  { "id": "season28-15", "title": "舞台剧《EE Rhapsody》", "band_name": "无58班", "order": 15, "completed": false },
+  {
+    "id": "season28-16",
+    "title": "舞蹈串烧《Gee》《Boogie Wonderland》",
+    "performers": [[null, ["黎正", "洪翔宇", "彭正扬", "黄于倢", "肖怡君", "史影维", "姜雅璇", "张馨匀", "龙天宇", "张帆", "孙宇尧"]]],
+    "order": 16,
+    "completed": false
+  },
+  {
+    "id": "season28-17",
+    "title": "魔术《Hear the World》",
+    "performers": [[null, ["郭珂羽", "传瑾"]]],
+    "order": 17,
+    "completed": false
+  },
+  { "id": "season28-18", "title": "第二轮抽奖", "order": 18, "completed": false },
+  { "id": "season28-19", "title": "DV剧《辅导员来了》", "band_name": "无55班", "order": 19, "completed": false },
+  { "id": "season28-20", "title": "辅导员节目《导导们的声存法则》", "band_name": "电子系辅导员", "order": 20, "completed": false },
+  {
+    "id": "season28-21",
+    "title": "音乐剧《奥德赛：风与海》",
+    "performers": [[null, ["贾文彬", "程培风", "高绍涵", "贺致仪", "叶博宣", "唐国铭", "陈柳滢", "张怡然", "王立希", "邹迦音", "孙培嘉"]]],
+    "order": 21,
+    "completed": false
+  }
+]

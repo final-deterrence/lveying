@@ -11,6 +11,7 @@ const bcrypt = require('bcryptjs');
 
 // 在临时目录编译实际存储与接口代码；测试始终使用独立数据库，不接触项目 data/。
 const root = path.resolve(__dirname, '..');
+const season28Programs = require(path.join(root, 'lib/season28-programs.json'));
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'lveying-sqlite-test-'));
 const compiled = path.join(temp, 'compiled');
 fs.mkdirSync(compiled);
@@ -318,6 +319,32 @@ test('节目单默认隐藏，管理员保存草稿后可发布和撤回，发�
   store.updatePrograms([]);
   assert.equal((await publish({ published: true })).status, 400);
   assert.equal(store.isProgramSchedulePublished(), false);
+});
+
+test('批量载入第二十八届节目单后保持未发布并保留其他数据库数据', async () => {
+  const legacy = structuredClone(defaultData);
+  legacy.lotteryResults = [{ id: 'existing-lottery', title: '保留奖项', numbers: [28], timestamp: 100 }];
+  fixture(legacy);
+  const store = new DataStore();
+  const { POST } = require(path.join(compiled, 'app/api/programs/route.js'));
+  const { generateToken } = require(path.join(compiled, 'lib/auth.js'));
+  assert.equal(store.isProgramSchedulePublished(), false);
+  assert.equal(store.getPrograms().length, 5);
+  const response = await POST(new Request('http://localhost/api/programs', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + generateToken({ username: 'admin', role: 'admin' }), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ programs: season28Programs }),
+  }));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).programs.length, 21);
+  const programs = store.getHierarchicalPrograms();
+  assert.equal(programs.length, 21);
+  assert.equal(programs[0].title, '半衰七乐队《HALF-L7FE》');
+  assert.equal(programs.at(-1).title, '音乐剧《奥德赛：风与海》');
+  assert.equal(programs[1].performers[0][1].length, 13);
+  assert.equal(programs.every(program => !program.completed), true);
+  assert.equal(store.isProgramSchedulePublished(), false);
+  assert.deepEqual(store.getAllLotteryResults().map(result => result.id), ['existing-lottery']);
 });
 
 test('十万条历史记录时公开查询命中索引且只返回 20 条；导出分批且有结束边界', t => {

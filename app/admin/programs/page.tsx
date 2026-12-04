@@ -6,6 +6,7 @@ import { Program } from '@/types';
 import MarkdownRenderer from '@/components/MarkdownRenderer';
 import ProgramPerformersDisplay from '@/components/ProgramPerformersDisplay';
 import PerformersEditor from '@/components/PerformersEditor-v3';
+import season28Programs from '@/lib/season28-programs.json';
 
 export default function AdminProgramsPage() {
   const [programs, setPrograms] = useState<Program[]>([]);
@@ -15,6 +16,8 @@ export default function AdminProgramsPage() {
   const [published, setPublished] = useState(false);
   const [savingPublication, setSavingPublication] = useState(false);
   const [publicationError, setPublicationError] = useState('');
+  const [importingSchedule, setImportingSchedule] = useState(false);
+  const [importNotice, setImportNotice] = useState('');
   
   // 编辑状态
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -93,6 +96,37 @@ export default function AdminProgramsPage() {
       setPublicationError('更新发布状态失败，请重试');
     } finally {
       setSavingPublication(false);
+    }
+  };
+
+  const importSeason28Programs = async () => {
+    const publicationNote = published
+      ? '当前节目单已发布，导入后观众会立即看到新节目单。'
+      : '导入后仍保持未发布。';
+    if (!window.confirm('将用本届 ' + season28Programs.length + ' 项节目替换当前节目单，所有完成状态会重置。' + publicationNote + '确定继续吗？')) return;
+
+    const token = localStorage.getItem('adminToken');
+    if (!token) { router.replace('/admin'); return; }
+    setImportingSchedule(true);
+    setImportNotice('');
+    setPublicationError('');
+    try {
+      const response = await fetch('/api/programs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ programs: season28Programs }),
+      });
+      const data = await response.json();
+      if (response.status === 401) { router.replace('/admin'); return; }
+      if (!response.ok) throw new Error(data.error || '导入失败');
+      setPrograms(data.programs);
+      setEditingId(null);
+      setShowAddForm(false);
+      setImportNotice('已载入本届 ' + data.programs.length + ' 项节目，节目发布状态未更改。');
+    } catch (error) {
+      setPublicationError(error instanceof Error ? error.message : '导入失败，请重试');
+    } finally {
+      setImportingSchedule(false);
     }
   };
 
@@ -400,8 +434,10 @@ export default function AdminProgramsPage() {
           </div>
         </div>
 
+        {importNotice && <p role="status" className="mb-4 rounded-xl bg-white p-4 text-green-800 shadow">{importNotice}</p>}
+
         {/* 添加节目按钮 */}
-        <div className="mb-6">
+        <div className="mb-6 flex flex-wrap gap-3">
           <button
             onClick={() => {
               setShowAddForm(!showAddForm);
@@ -412,6 +448,14 @@ export default function AdminProgramsPage() {
             className="px-6 py-3 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors font-semibold shadow-md"
           >
             {showAddForm ? '取消添加' : '+ 添加新节目'}
+          </button>
+          <button
+            type="button"
+            disabled={saving || importingSchedule}
+            onClick={importSeason28Programs}
+            className="rounded-lg border border-[#f1e6dc] bg-[#f1e6dc] px-5 py-3 font-semibold text-[#34232b] transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {importingSchedule ? '载入中…' : '批量载入第二十八届节目单'}
           </button>
         </div>
 
