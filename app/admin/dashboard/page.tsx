@@ -60,7 +60,7 @@ export default function AdminDashboard() {
           <Link href="/admin/homepage"
             className={cardClass}>
             <h2 className="mb-2 text-xl font-semibold sm:text-2xl">首页内容</h2>
-            <p className="text-gray-700 drop-shadow-md">发布 B 站宣传片和公众号文章</p>
+            <p className="text-gray-700 drop-shadow-md">发布视频号视频和公众号文章</p>
           </Link>
           <Link
             href="/admin/programs"

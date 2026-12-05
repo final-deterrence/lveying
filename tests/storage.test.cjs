@@ -1150,7 +1150,7 @@ test('管理员可在已有数据库发布和删除首页宣传链接，阻止�
   const store = new DataStore();
   assert.equal(store.getPrograms().length, 5);
   const { GET, PUT } = require(path.join(compiled, 'app/api/admin/homepage/route.js'));
-  const { getHomepageLinks, getBilibiliVideo } = require(path.join(compiled, 'lib/homepageLinks.js'));
+  const { getHomepageLinks, getFestivalVideo } = require(path.join(compiled, 'lib/homepageLinks.js'));
   const { generateToken } = require(path.join(compiled, 'lib/auth.js'));
   const endpoint = 'http://localhost/api/admin/homepage';
   const headers = { Authorization: 'Bearer ' + generateToken({ username: 'admin', role: 'admin' }), 'Content-Type': 'application/json' };
@@ -1164,23 +1164,46 @@ test('管理员可在已有数据库发布和删除首页宣传链接，阻止�
 
   const draft = {
     ...initial,
-    videoUrl: 'https://www.bilibili.com/video/BV1abcdefghJ/?p=2&share_source=copy',
+    videoUrl: 'https://channels.weixin.qq.com/web/pages/feed?feedId=feed-123&finderUserName=festival',
     articles: [...initial.articles, { title: ' 新推送 ', url: 'https://mp.weixin.qq.com/s/sample-article' }],
   };
   assert.equal((await update(draft, {})).status, 401);
-  assert.equal((await update({ ...draft, videoUrl: 'https://www.bilibili.com.example.org/video/BV1abcdefghJ/' })).status, 400);
+  assert.equal((await update({ ...draft, videoUrl: 'https://channels.weixin.qq.com.example.org/platform/post/video-123' })).status, 400);
+  assert.equal((await update({ ...draft, videoUrl: 'https://www.bilibili.com/video/BV1abcdefghJ/' })).status, 400);
   assert.equal((await update({ ...draft, articles: [{ title: '不支持的链接', url: 'https://mp.weixin.qq.com@example.org/s/test' }] })).status, 400);
   assert.deepEqual(getHomepageLinks(), initial);
 
   const published = (await (await update(draft)).json()).settings;
   assert.equal(published.revision, 1);
   assert.equal(published.articles[1].title, '新推送');
-  assert.equal(published.videoUrl, 'https://www.bilibili.com/video/BV1abcdefghJ/?p=2');
-  assert.equal(new URL(getBilibiliVideo(published.videoUrl).playerUrl).searchParams.get('page'), '2');
-  assert.deepEqual(getBilibiliVideo('https://b23.tv/AbC123'), { url: 'https://b23.tv/AbC123' });
+  assert.equal(published.videoUrl, draft.videoUrl);
+  assert.deepEqual(getFestivalVideo('https://channels.weixin.qq.com/platform/post/video-123'), {
+    url: 'https://channels.weixin.qq.com/platform/post/video-123',
+  });
+  assert.deepEqual(getFestivalVideo('https://weixin.qq.com/sph/AbC123'), {
+    url: 'https://weixin.qq.com/sph/AbC123',
+  });
+  assert.equal(getFestivalVideo('https://b23.tv/AbC123'), null);
   assert.equal((await update(draft)).status, 409);
   assert.deepEqual(getHomepageLinks(), published);
   assert.equal((await update({ revision: 1, videoUrl: '', articles: [] })).status, 200);
   assert.deepEqual(getHomepageLinks(), { revision: 2, videoUrl: '', articles: [] });
   assert.equal(store.getPrograms().length, 5);
+});
+
+test('忽略已保存的旧版 B 站链接，允许直接换成视频号链接', () => {
+  fixture(structuredClone(defaultData));
+  const { getHomepageLinks, saveHomepageLinks } = require(path.join(compiled, 'lib/homepageLinks.js'));
+  const previous = getHomepageLinks();
+  getDatabase().prepare("INSERT INTO settings (key, value) VALUES ('homepage_links', ?)")
+    .run(JSON.stringify({ ...previous, videoUrl: 'https://www.bilibili.com/video/BV1abcdefghJ/', revision: 8 }));
+  const loaded = getHomepageLinks();
+  assert.equal(loaded.videoUrl, '');
+  assert.equal(loaded.revision, 8);
+  const updated = saveHomepageLinks({
+    ...loaded,
+    videoUrl: 'https://channels.weixin.qq.com/platform/post/video-123',
+  });
+  assert.equal(updated.videoUrl, 'https://channels.weixin.qq.com/platform/post/video-123');
+  assert.equal(updated.revision, 9);
 });

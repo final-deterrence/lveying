@@ -26,42 +26,26 @@ function parseHttpsLink(value: string): URL | null {
   return null;
 }
 
-export function getBilibiliVideo(value: string): { url: string; playerUrl?: string } | null {
+export function getFestivalVideo(value: string): { url: string } | null {
   const url = parseHttpsLink(value);
   if (!url) return null;
-  if (url.hostname === 'b23.tv' && /^\/[a-zA-Z0-9]+\/?$/.test(url.pathname)) {
-    return { url: `${url.origin}${url.pathname}` };
-  }
-
-  let bvid: string | undefined;
-  let aid: string | undefined;
-  const page = url.searchParams.get('p') ?? url.searchParams.get('page') ?? '';
-  if (['www.bilibili.com', 'm.bilibili.com', 'bilibili.com'].includes(url.hostname)) {
-    const match = /^\/video\/(?:(BV[0-9a-zA-Z]{10})|av([1-9]\d{0,19}))\/?$/.exec(url.pathname);
-    bvid = match?.[1];
-    aid = match?.[2];
-  } else if (url.hostname === 'player.bilibili.com' && url.pathname === '/player.html') {
-    const bv = url.searchParams.get('bvid') ?? '';
-    const av = url.searchParams.get('aid') ?? '';
-    if (/^BV[0-9a-zA-Z]{10}$/.test(bv)) bvid = bv;
-    else if (/^[1-9]\d{0,19}$/.test(av)) aid = av;
-  }
-  if (!bvid && !aid) return null;
-
-  const canonical = new URL(`https://www.bilibili.com/video/${bvid ?? `av${aid}`}/`);
-  const player = new URL('https://player.bilibili.com/player.html');
-  player.searchParams.set(bvid ? 'bvid' : 'aid', (bvid ?? aid)!);
-  player.searchParams.set('autoplay', '0');
-  if (/^[1-9]\d{0,4}$/.test(page)) {
-    canonical.searchParams.set('p', page);
-    player.searchParams.set('page', page);
-  }
-  return { url: canonical.href, playerUrl: player.href };
+  const isChannelsPost = url.hostname === 'channels.weixin.qq.com'
+    && /^\/platform\/post\/[\w-]+\/?$/.test(url.pathname);
+  const isChannelsFeed = url.hostname === 'channels.weixin.qq.com'
+    && url.pathname === '/web/pages/feed'
+    && (url.searchParams.has('feedId') || url.searchParams.has('exportKey'));
+  const isWeixinVideo = url.hostname === 'weixin.qq.com'
+    && /^\/sph\/[\w-]+\/?$/.test(url.pathname);
+  return isChannelsPost || isChannelsFeed || isWeixinVideo ? { url: url.href } : null;
 }
 
 export function getHomepageLinks(): HomepageLinks {
   const row = getDatabase().prepare("SELECT value FROM settings WHERE key = 'homepage_links'").get();
-  return row ? JSON.parse(String(row.value)) : defaults;
+  if (!row) return defaults;
+  const settings = JSON.parse(String(row.value)) as HomepageLinks;
+  // Ignore a legacy Bilibili URL so it does not prevent administrators from
+  // saving articles or replacing the video link with a Channels share URL.
+  return { ...settings, videoUrl: getFestivalVideo(settings.videoUrl)?.url ?? '' };
 }
 
 export function saveHomepageLinks(input: unknown): HomepageLinks {
@@ -71,8 +55,8 @@ export function saveHomepageLinks(input: unknown): HomepageLinks {
     throw new HomepageLinksError(`首页内容格式错误，最多可添加 ${MAX_ARTICLES} 条公众号文章`);
   }
   const videoUrl = body.videoUrl.trim();
-  const video = videoUrl ? getBilibiliVideo(videoUrl) : null;
-  if (videoUrl && !video) throw new HomepageLinksError('请输入有效的 B 站视频链接或 b23.tv 分享链接');
+  const video = videoUrl ? getFestivalVideo(videoUrl) : null;
+  if (videoUrl && !video) throw new HomepageLinksError('请输入有效的微信视频号分享链接');
 
   const articles = body.articles.map((article, index) => {
     const title = typeof article?.title === 'string' ? article.title.trim() : '';
