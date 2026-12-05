@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { Program, Danmaku, LotteryConfig, LotteryResult, StageAward, DanmakuPage, DanmakuFilter, DanmakuReview } from '../types';
 import { defaultData, type DataStoreState } from './defaultData';
 import { getDatabase, insertProgram, insertDanmaku, normalizeIp, transaction } from './database';
+import { DANMAKU_DUPLICATE_WINDOW_MS, duplicateContentKey } from './danmakuPolicy';
 import { isTicketRange, MAX_TICKET_NUMBER } from '../public/wujiandao/tickets.mjs';
 
 type Row = Record<string, unknown>;
@@ -140,8 +141,19 @@ export class DataStore {
   getPublicDanmakus(): Danmaku[] {
     const revision = String(this.db.prepare("SELECT value FROM metadata WHERE key = 'danmaku_revision'").get()!.value);
     if (!this.publicCache || this.publicCache.revision !== revision || this.publicCache.expires <= Date.now()) {
-      const items = this.db.prepare(`SELECT id, content, timestamp, censor, censored_at FROM danmakus
-        WHERE censor = 1 ORDER BY COALESCE(censored_at, timestamp) DESC, seq DESC LIMIT 20`).all().map(danmakuFromRow);
+      const rows = this.db.prepare(`SELECT id, content, timestamp, censor, censored_at FROM danmakus
+        WHERE censor = 1 ORDER BY COALESCE(censored_at, timestamp) DESC, seq DESC LIMIT 1000`).all();
+      const latestVisibleByContent = new Map<string, number>();
+      const items: Danmaku[] = [];
+      for (const row of rows) {
+        const key = duplicateContentKey(String(row.content));
+        const visibleAt = Number(row.censored_at ?? row.timestamp);
+        const latestVisibleAt = latestVisibleByContent.get(key);
+        if (latestVisibleAt !== undefined && latestVisibleAt - visibleAt < DANMAKU_DUPLICATE_WINDOW_MS) continue;
+        latestVisibleByContent.set(key, visibleAt);
+        items.push(danmakuFromRow(row));
+        if (items.length === 20) break;
+      }
       this.publicCache = { revision, expires: Date.now() + 1000, items };
     }
     return this.publicCache.items.map(item => ({ ...item }));

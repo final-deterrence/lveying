@@ -352,7 +352,7 @@ test('十万条历史记录时公开查询命中索引且只返回 20 条；导�
   const db = getDatabase();
   const insert = db.prepare('INSERT INTO danmakus (id, content, timestamp, censor, censored_at) VALUES (?, ?, ?, ?, ?)');
   transaction(db, () => {
-    for (let i = 0; i < 100000; i++) insert.run(`bulk-${i}`, '历史弹幕', i, i % 2, i % 2 ? i : null);
+    for (let i = 0; i < 100000; i++) insert.run(`bulk-${i}`, `历史弹幕 ${i}`, i, i % 2, i % 2 ? i : null);
   });
   const plan = db.prepare('EXPLAIN QUERY PLAN SELECT id, content FROM danmakus WHERE censor = 1 ORDER BY COALESCE(censored_at, timestamp) DESC, seq DESC LIMIT 20').all();
   assert.match(JSON.stringify(plan), /danmakus_public/);
@@ -560,18 +560,30 @@ test('多人共用 IP 可分别发送，换浏览器不能绕过 IP 限制；IPv
   for (const invalid of ['1.2.3.4, 5.6.7.8', 'unknown', '1.2.3.4:1234', '[1.2.3.4', '::1%eth0']) assert.equal(canonicalIp(invalid), null);
 });
 
-test('同一浏览器重复内容一分钟内过滤；别人的同样加油不受影响；限流记录跨重启保留', () => {
+test('同一浏览器重复内容分别进入审核，已通过内容在大屏一分钟内去重，限流记录跨重启保留', () => {
   const directory = fixture();
   setDanmakuSubmissionOpen(true);
   const settings = getDanmakuSettings();
+  settings.moderation.allowPhrases = ['hello world'];
   const now = Date.now();
-  assert.equal(submitDanmaku('HELLO  world', '1.2.3.4', 'a', settings, now).ok, true);
-  assert.equal(submitDanmaku('ｈｅｌｌｏ world', '1.2.3.4', 'a', settings, now + 5000).reason, 'duplicate');
-  assert.equal(submitDanmaku('HELLO  world', '1.2.3.4', 'b', settings, now + 5000).ok, true);
+  const store = new DataStore();
+  assert.equal(submitDanmaku('HELLO world', '1.2.3.4', 'a', settings, now).danmaku.review.status, 'approved');
+  const duplicate = submitDanmaku('ｈｅｌｌｏ world', '1.2.3.4', 'a', settings, now + 5000);
+  assert.equal(duplicate.ok, true);
+  assert.equal(duplicate.danmaku.review.status, 'pending');
+  assert.match(duplicate.danmaku.review.reason, /重复内容/);
+  assert.equal(submitDanmaku('HELLO world', '1.2.3.4', 'b', settings, now + 5000).danmaku.review.status, 'approved');
+  assert.equal(store.getDanmakus(1, 50, 'all').danmakus.filter(item => item.content.normalize('NFKC').toLowerCase().includes('hello')).length, 3);
+  assert.equal(store.getDanmakus(1, 50, 'pending').danmakus[0].id, duplicate.danmaku.id);
+  assert.equal(store.getPublicDanmakus().filter(item => item.content.toLowerCase().includes('hello')).length, 1);
   getDatabase().close();
   globalThis.lveyingDatabases.delete(path.join(directory, 'lveying.sqlite'));
-  assert.equal(submitDanmaku('hello world', '1.2.3.4', 'a', settings, now + 10000).reason, 'duplicate');
-  assert.equal(submitDanmaku('hello world', '1.2.3.4', 'a', settings, now + 60000).ok, true);
+  const afterRestart = submitDanmaku('hello world', '1.2.3.4', 'a', settings, now + 10000);
+  assert.equal(afterRestart.ok, true);
+  assert.equal(afterRestart.danmaku.review.status, 'pending');
+  assert.equal(new DataStore().getDanmakus(1, 50, 'pending').danmakus.length, 2);
+  assert.equal(submitDanmaku('hello world', '1.2.3.4', 'a', settings, now + 70000).danmaku.review.status, 'approved');
+  assert.equal(new DataStore().getPublicDanmakus().filter(item => item.content.toLowerCase().includes('hello')).length, 2);
 });
 
 test('服务端事务失败时限流计数、弹幕和审核记录一起回滚', () => {
@@ -613,7 +625,7 @@ test('有效提交统一成功，不泄漏限流或审核结果；拦截计数�
   new DataStore().banIp('::ffff:102:304');
   const banned = await post('封禁后提交');
   assert.deepEqual(await banned.json(), { success: true });
-  assert.deepEqual(getDanmakuGuardStats(), { day: getDanmakuGuardStats().day, rateLimited: 1, duplicates: 1, banned: 1 });
+  assert.deepEqual(getDanmakuGuardStats(), { day: getDanmakuGuardStats().day, rateLimited: 2, duplicates: 0, banned: 1 });
   assert.deepEqual(new DataStore().getPublicDanmakus(), []);
   assert.equal(new DataStore().getDanmakus().stats.rejected, 1);
   assert.equal(new DataStore().getDanmakus().stats.total, 1);
@@ -709,7 +721,7 @@ test('多个进程同时提交时 IP 配额不可超卖，自动审核与限流�
     child.on('exit', status => status === 0 ? resolve() : reject(new Error(error)));
   })));
   assert.equal(new DataStore().getDanmakus().stats.total, 7);
-  assert.equal(new DataStore().getPublicDanmakus().length, 7);
+  assert.equal(new DataStore().getPublicDanmakus().length, 1);
   assert.equal(getDatabase().prepare('SELECT COUNT(*) AS n FROM danmaku_rate_events').get().n, 7);
   assert.equal(getDanmakuGuardStats().rateLimited, 73);
 });
@@ -1053,13 +1065,16 @@ test('中转 AI 试审、建议、自动发布和失败兜底，迟到的结果�
   const response = content => Response.json({ choices: [{ finish_reason: 'stop', message: { content } }] });
   let release;
   let calls = 0;
+  let lastManualExamples = [];
   const fetchMock = t.mock.method(globalThis, 'fetch', async (url, init) => {
     calls++;
     const body = JSON.parse(init.body);
     assert.equal(String(url), 'https://relay.example.test/v1/chat/completions');
     assert.equal(init.headers.Authorization, 'Bearer test-key');
     assert.equal(body.model, 'test-model');
-    const content = JSON.parse(body.messages[1].content);
+    const requestData = JSON.parse(body.messages[1].content);
+    const content = requestData.content;
+    lastManualExamples = requestData.manualExamples;
     if (content === '等待人工') return new Promise(resolve => { release = resolve; });
     if (content === '接口异常') return new Response(null, { status: 429 });
     if (content === '返回格式错误') return response('cheer. 多余解释');
@@ -1110,6 +1125,10 @@ test('中转 AI 试审、建议、自动发布和失败兜底，迟到的结果�
   assert.equal(store.getDanmakus().danmakus.find(item => item.id === pending.id).review.source, 'manual');
   assert.deepEqual(store.getCensoredDanmakus().map(item => item.content), ['合唱太好听了']);
   assert.equal(store.getDanmakus().danmakus.some(item => item.content === '明确删除测试'), false);
+  store.updateDanmakuReview(store.getDanmakus().danmakus.find(item => item.content === '演出特别精彩').id, 'approved');
+  await sendText('用于检查人工样例的弹幕');
+  assert.ok(lastManualExamples.some(example => example.content === '等待人工' && example.decision === 'rejected'));
+  assert.ok(lastManualExamples.some(example => example.content === '演出特别精彩' && example.decision === 'approved'));
   assert.equal(fetchMock.mock.callCount(), calls);
 });
 
@@ -1164,7 +1183,7 @@ test('管理员可在已有数据库发布和删除首页宣传链接，阻止�
 
   const draft = {
     ...initial,
-    videoUrl: 'https://channels.weixin.qq.com/web/pages/feed?feedId=feed-123&finderUserName=festival',
+    videoUrl: 'https://cdn.example.test/festival-trailer.mp4?version=1',
     articles: [...initial.articles, { title: ' 新推送 ', url: 'https://mp.weixin.qq.com/s/sample-article' }],
   };
   assert.equal((await update(draft, {})).status, 401);
@@ -1177,12 +1196,12 @@ test('管理员可在已有数据库发布和删除首页宣传链接，阻止�
   assert.equal(published.revision, 1);
   assert.equal(published.articles[1].title, '新推送');
   assert.equal(published.videoUrl, draft.videoUrl);
-  assert.deepEqual(getFestivalVideo('https://channels.weixin.qq.com/platform/post/video-123'), {
-    url: 'https://channels.weixin.qq.com/platform/post/video-123',
+  assert.deepEqual(getFestivalVideo('/media/festival-trailer.mp4'), {
+    url: '/media/festival-trailer.mp4',
   });
-  assert.deepEqual(getFestivalVideo('https://weixin.qq.com/sph/AbC123'), {
-    url: 'https://weixin.qq.com/sph/AbC123',
-  });
+  assert.equal(getFestivalVideo('//cdn.example.test/media/festival-trailer.mp4'), null);
+  assert.equal(getFestivalVideo('/media/../festival-trailer.mp4'), null);
+  assert.equal(getFestivalVideo('https://weixin.qq.com/sph/AbC123'), null);
   assert.equal(getFestivalVideo('https://b23.tv/AbC123'), null);
   assert.equal((await update(draft)).status, 409);
   assert.deepEqual(getHomepageLinks(), published);
@@ -1191,19 +1210,19 @@ test('管理员可在已有数据库发布和删除首页宣传链接，阻止�
   assert.equal(store.getPrograms().length, 5);
 });
 
-test('忽略已保存的旧版 B 站链接，允许直接换成视频号链接', () => {
+test('忽略已保存的旧版分享链接，允许直接换成站内 MP4 文件', () => {
   fixture(structuredClone(defaultData));
   const { getHomepageLinks, saveHomepageLinks } = require(path.join(compiled, 'lib/homepageLinks.js'));
   const previous = getHomepageLinks();
   getDatabase().prepare("INSERT INTO settings (key, value) VALUES ('homepage_links', ?)")
-    .run(JSON.stringify({ ...previous, videoUrl: 'https://www.bilibili.com/video/BV1abcdefghJ/', revision: 8 }));
+    .run(JSON.stringify({ ...previous, videoUrl: 'https://channels.weixin.qq.com/platform/post/video-123', revision: 8 }));
   const loaded = getHomepageLinks();
   assert.equal(loaded.videoUrl, '');
   assert.equal(loaded.revision, 8);
   const updated = saveHomepageLinks({
     ...loaded,
-    videoUrl: 'https://channels.weixin.qq.com/platform/post/video-123',
+    videoUrl: '/media/festival-trailer.mp4',
   });
-  assert.equal(updated.videoUrl, 'https://channels.weixin.qq.com/platform/post/video-123');
+  assert.equal(updated.videoUrl, '/media/festival-trailer.mp4');
   assert.equal(updated.revision, 9);
 });

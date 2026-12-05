@@ -30,9 +30,8 @@ export default function ProgramProjectionPage() {
 
   return (
     <main className={styles.viewport}>
-      <section className={`${styles.screen} ${styles.programs}`} aria-labelledby="projection-programs">
+      <section className={`${styles.screen} ${styles.programs}`} aria-label="节目单">
         <div className={styles.content}>
-          <h1 id="projection-programs" className={styles.title}>节目单</h1>
           {programs.length > 0 ? (
             <ol className={styles.list} ref={listRef}>
               {programs.map(program => {
@@ -44,7 +43,10 @@ export default function ProgramProjectionPage() {
                   <li key={program.id} ref={current ? currentRef : undefined} aria-current={current || undefined}
                     className={`${styles.program} ${program.parentId ? styles.subprogram : ''} ${program.completed ? styles.completed : ''}`}>
                     <span className={styles.number}>{number}</span>
-                    <span>{program.title}</span>
+                    <span className={styles.programBody}>
+                      <span className={styles.programTitle}>{program.title}</span>
+                      {current && <span className={styles.currentLabel}>进行中</span>}
+                    </span>
                   </li>
                 );
               })}

@@ -19,9 +19,8 @@ export default function DanmakuProjectionPage() {
 
   return (
     <main className={styles.viewport}>
-      <section className={`${styles.screen} ${styles.danmaku}`} aria-labelledby="projection-danmaku">
+      <section className={`${styles.screen} ${styles.danmaku}`} aria-label="实时弹幕">
         <div className={styles.content}>
-          <h1 id="projection-danmaku" className={styles.title}>实时弹幕</h1>
           {danmakus.length > 0 ? (
             <ol className={`${styles.list} ${styles.bottom}`} ref={listRef}>
               {danmakus.slice(-20).map(danmaku => (

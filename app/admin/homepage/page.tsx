@@ -101,13 +101,13 @@ export default function AdminHomepage() {
           <form onSubmit={publish}>
             <fieldset disabled={saving || loading || conflict} className="space-y-5">
               <section className="festival-panel rounded-2xl p-4 sm:p-6" aria-labelledby="video-heading">
-                <h2 id="video-heading" className="mb-3 text-xl font-bold">微信视频号视频</h2>
+                <h2 id="video-heading" className="mb-3 text-xl font-bold">学生节宣传片</h2>
                 <label className="block font-medium">
-                  视频号分享链接
-                  <input type="url" className={fieldClass} value={settings.videoUrl}
+                  MP4 文件地址
+                  <input type="text" className={fieldClass} placeholder="/media/festival-trailer.mp4" value={settings.videoUrl}
                     onChange={event => { setNotice(''); setSettings({ ...settings, videoUrl: event.target.value }); }} />
                 </label>
-                <p className="mt-2 break-all text-sm text-[#684752]">粘贴微信视频号分享链接（channels.weixin.qq.com 或 weixin.qq.com/sph/…）。首页会提供跳转入口；留空则隐藏。</p>
+                <p className="mt-2 break-all text-sm text-[#684752]">填写 MP4 文件的 HTTPS 地址或站内 /media/ 路径。留空隐藏播放器。</p>
               </section>
               <section className="festival-panel space-y-4 rounded-2xl p-4 sm:p-6" aria-labelledby="articles-heading">
                 <h2 id="articles-heading" className="text-xl font-bold">公众号文章</h2>

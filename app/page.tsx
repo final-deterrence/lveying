@@ -34,14 +34,28 @@ export default function Home() {
             欢迎来到电子系学生节「无间道」线上互动站！在这里，你可以查看节目单、发送弹幕实时互动，参与现场抽奖。信号不断，好戏无间，敬请欣赏！
           </p>
 
-          {video && (
-            <section className="border-t border-black/20 pt-4" aria-labelledby="festival-trailer">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 id="festival-trailer" className="text-lg font-bold">学生节视频号</h2>
-                <a href={video.url} target="_blank" rel="noopener noreferrer" className="text-[#743a43] underline">前往微信视频号观看 ↗</a>
+          <section className="border-t border-black/20 pt-4" aria-labelledby="festival-trailer">
+            <h2 id="festival-trailer" className="mb-3 text-lg font-bold">学生节宣传片</h2>
+            {video ? (
+              <video
+                className="aspect-video w-full rounded-lg bg-black object-contain"
+                aria-labelledby="festival-trailer"
+                controls
+                playsInline
+                preload="none"
+                poster="/theme/center-screen.webp"
+                src={video.url}
+              />
+            ) : (
+              <div className="relative grid aspect-video place-items-center overflow-hidden rounded-lg bg-[#211923]">
+                <Image src="/theme/center-screen.webp" alt="" fill sizes="(max-width: 640px) 100vw, 640px"
+                  className="object-cover opacity-45" />
+                <span className="relative rounded-full bg-[#211923]/85 px-4 py-2 text-sm font-medium text-[#f1e6dc]">
+                  宣传片视频筹备中
+                </span>
               </div>
-            </section>
-          )}
+            )}
+          </section>
 
           {articles.length > 0 && (
             <section className="border-t border-black/20 pt-4" aria-labelledby="festival-news">

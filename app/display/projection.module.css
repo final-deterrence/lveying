@@ -4,7 +4,7 @@
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
-  background: #070e12;
+  background: #090d13;
 }
 
 .screen {
@@ -12,7 +12,7 @@
   width: min(100vw, 40vh);
   width: min(100vw, 40dvh);
   aspect-ratio: 2 / 5;
-  color: #fff5eb;
+  color: #f8f2e9;
   background-size: 100% 100%;
   background-repeat: no-repeat;
   font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
@@ -22,33 +22,23 @@
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 8cqw 7cqw 7cqw;
+  padding: 7cqw;
+  overflow: hidden;
 }
 
 .programs {
-  background-image: linear-gradient(180deg, #08151cda, #08151c35 42%, #08151cb8), url('/左屏.png');
+  background-image: linear-gradient(180deg, #07131dcc, #07131d77 48%, #07131dcc), url('/左屏.png');
 }
 
 .danmaku {
-  background-image: linear-gradient(180deg, #08151cda, #08151c18 42%, #08151cb8), url('/右屏.png');
-}
-
-.title {
-  margin: 0 0 5cqw;
-  padding: 0 0 3cqw;
-  border-bottom: 1px solid #b5e0dc70;
-  font-size: 8cqw;
-  font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: .08em;
-  text-shadow: 0 2px 6px #000;
+  background-image: linear-gradient(180deg, #07131dcc, #07131d66 48%, #07131dcc), url('/右屏.png');
 }
 
 .list {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 1.6cqw;
+  gap: 2.1cqw;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
@@ -67,61 +57,128 @@
 .program,
 .message {
   flex: none;
-  padding: 2.4cqw 3cqw;
-  border: 1px solid #b5e0dc22;
-  background: #0c2027ed;
-  font-size: 4.7cqw;
-  font-weight: 600;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
+  border: 1px solid #e7d6bc38;
+  border-radius: 2.2cqw;
+  background: #18232deF;
+  box-shadow: 0 .7cqw 1.6cqw #03070b50;
 }
 
 .program {
   display: grid;
-  grid-template-columns: 2.3em minmax(0, 1fr);
-  align-items: baseline;
-  column-gap: .35em;
+  grid-template-columns: 2.2em minmax(0, 1fr);
+  align-items: center;
+  column-gap: 2.4cqw;
+  min-height: 10.5cqw;
+  padding: 2.3cqw 2.7cqw;
+  color: #f4eee4;
+  font-size: 4.45cqw;
+  line-height: 1.38;
 }
 
 .number {
-  color: #afd8d3;
-  font-weight: 500;
+  display: grid;
+  width: 2em;
+  aspect-ratio: 1;
+  place-items: center;
+  border: 1px solid #d8bf9066;
+  border-radius: 50%;
+  color: #e8c68e;
+  font-size: .78em;
   font-variant-numeric: tabular-nums;
+}
+
+.programBody {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.4cqw;
+  min-width: 0;
+}
+
+.programTitle {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.currentLabel {
+  flex: none;
+  padding: .5cqw 1.3cqw;
+  border-radius: 99px;
+  background: #8c3e4b;
+  color: #fff5eb;
+  font-size: .58em;
+  font-weight: 700;
+  letter-spacing: .06em;
 }
 
 .subprogram {
   margin-inline-start: 4cqw;
-  font-size: 4.1cqw;
+  font-size: 4cqw;
 }
 
 .completed {
-  color: #cad7d8;
-  background: #0c2027e8;
+  border-color: #ddd5c51c;
+  background: #111922db;
+  color: #c6c6c0;
+}
+
+.completed .number {
+  border-color: #d5d4c533;
+  color: #b9b9b3;
 }
 
 .program[aria-current="true"] {
-  color: #10272d;
-  background: #c7eee4;
-  border-color: #e8fff5;
+  border-color: #f5dfb5;
+  background: linear-gradient(110deg, #f2dfbd, #e9d6b4);
+  color: #202b30;
+  box-shadow: 0 0 0 1px #f8edd733, 0 1cqw 2.6cqw #03070b70;
 }
 
 .program[aria-current="true"] .number {
-  color: #285d59;
+  border-color: #8b674b80;
+  color: #684b3b;
+}
+
+.program[aria-current="true"] .currentLabel {
+  background: #273c40;
 }
 
 .message {
-  animation: arrive 220ms ease-out both;
+  padding: 3cqw 1cqw;
+  border: 0;
+  border-bottom: 1px solid #ead3a45c;
+  border-radius: 0;
+  background: transparent;
+  color: #fff5eb;
+  font-size: 4.55cqw;
+  font-weight: 500;
+  line-height: 1.48;
+  overflow-wrap: anywhere;
+  box-shadow: none;
+  animation: arrive 320ms ease-out both;
+}
+
+.danmaku .list {
+  gap: 0;
 }
 
 .status {
-  padding: 2.4cqw 3cqw;
-  background: #0c2027e8;
+  display: grid;
+  flex: 1;
+  min-height: 10cqw;
+  place-items: center;
+  margin: 0;
+  padding: 3cqw;
+  border: 1px dashed #e7d6bc55;
+  border-radius: 2.2cqw;
+  color: #e8dfd2;
   font-size: 4.1cqw;
-  line-height: 1.4;
+  line-height: 1.5;
+  text-align: center;
 }
 
 @keyframes arrive {
-  from { opacity: 0; transform: translateY(8%); }
+  from { opacity: 0; transform: translateY(1.2cqw); }
   to { opacity: 1; transform: translateY(0); }
 }
 

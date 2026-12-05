@@ -114,15 +114,15 @@ export default function DanmakuSettingsPage() {
         {stats && (
           <section className="rounded-xl bg-white p-5 shadow-sm">
             <div className="flex justify-between gap-3 mb-3">
-              <h2 className="font-semibold">今日拦截统计（{stats.day}，北京时间）</h2>
+              <h2 className="font-semibold">今日发送限制统计（{stats.day}，北京时间）</h2>
               <button type="button" onClick={refreshStats} className="text-blue-700">刷新统计</button>
             </div>
             <div className="grid grid-cols-3 gap-3 text-center">
-              {[[stats.rateLimited, '超出频率'], [stats.duplicates, '重复内容'], [stats.banned, '发送受限的请求']].map(([count, label]) => (
+              {[[stats.rateLimited, '超出频率'], [stats.duplicates, '重复内容待审'], [stats.banned, '发送受限的请求']].map(([count, label]) => (
                 <div key={label} className="rounded-lg bg-slate-50 p-3"><p className="text-2xl font-bold">{count}</p><p className="text-sm">{label}</p></div>
               ))}
             </div>
-            <p className="mt-3 text-sm text-gray-600">以上请求不进入审核队列；内容规则拦截的弹幕可在“已拦截”列表复核。</p>
+            <p className="mt-3 text-sm text-gray-600">超频和发送受限的请求不进入审核队列。重复投稿会分别保留并转人工审核，大屏一分钟内只展示同一内容一次。</p>
           </section>
         )}
         {!settings && !error && <p>加载中...</p>}
@@ -142,7 +142,7 @@ export default function DanmakuSettingsPage() {
                   value={settings.rateLimit.ipPerMinute} onChange={event => updateRate({ ipPerMinute: Number(event.target.value) })} /></label>
               </div>
               <label className="flex gap-2 items-center"><input type="checkbox" checked={settings.rateLimit.rejectDuplicates}
-                onChange={event => updateRate({ rejectDuplicates: event.target.checked })} />限流开启时，过滤同一浏览器一分钟内的重复内容</label>
+                onChange={event => updateRate({ rejectDuplicates: event.target.checked })} />限流开启时，同一浏览器一分钟内的重复内容转人工审核</label>
               <p className="text-sm text-gray-600">校园网可能多人共用出口 IP，请根据彩排情况调整 IP 上限。IPv6 按 /64 网段合计。观众提交后统一看到“发送成功”，不会展示限流规则。</p>
             </section>
             <section className="rounded-xl bg-white p-5 shadow-sm space-y-4">
@@ -151,6 +151,7 @@ export default function DanmakuSettingsPage() {
                 onChange={event => { setSettings({ ...settings, moderation: { ...settings.moderation, enabled: event.target.checked } }); setPreview(null); setNotice(''); }} />启用规则审核</label>
               <p className="text-sm text-gray-600">本地规则先检查拦截词和允许短句。关闭规则审核后，新弹幕全部待审。</p>
               <p className="text-sm text-gray-700">AI 审核模式 {aiMode === 'auto' ? '安全内容自动通过，有问题的内容直接删除' : aiMode === 'shadow' ? '仅提供建议' : '已关闭'}</p>
+              <p className="text-sm text-gray-600">AI 会参考最近人工“通过”和“拦截”的内容，每类最多 6 条，用于后续审核判断；这属于上下文示例，不会训练或修改模型。样例只包含弹幕文字和审核决定，不含 IP。语义不明确时仍转人工。</p>
               <div className="grid sm:grid-cols-2 gap-4">
                 <label>自动通过短句（每行一条，最多 200 条）<textarea rows={8} className={fieldClass} value={allowText}
                   onChange={event => { setAllowText(event.target.value); setPreview(null); setNotice(''); }} />

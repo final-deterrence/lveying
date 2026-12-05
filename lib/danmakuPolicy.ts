@@ -4,6 +4,11 @@ import { getDatabase } from './database';
 export class DanmakuSettingsError extends Error {}
 
 export const RULES_UNDECIDED = '未命中明确规则，等待人工审核';
+export const DANMAKU_DUPLICATE_WINDOW_MS = 60_000;
+
+export function duplicateContentKey(content: string): string {
+  return content.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+}
 
 export function isDanmakuSubmissionOpen(): boolean {
   return getDatabase().prepare("SELECT value FROM settings WHERE key = 'danmaku_submission_open'").get()?.value === 'true';

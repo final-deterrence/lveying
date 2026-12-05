@@ -1,59 +1,95 @@
-'use client';
-
-import SiteFooter from '@/components/SiteFooter';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import GuestNavBar from '@/components/GuestNavBar';
-import MarkdownRenderer from '@/components/MarkdownRenderer';
-import { useEffect, useState } from 'react';
+import SiteFooter from '@/components/SiteFooter';
 
-export default function CreditsPage() {
-  const [creditsContent, setCreditsContent] = useState<string>('');
-  const [loading, setLoading] = useState(true);
+type CreditRow = { role: string; names: string };
+type CreditSection = { title: string; rows: CreditRow[]; names: string[] };
 
-  useEffect(() => {
-    const loadCredits = async () => {
-      try {
-        const response = await fetch('/credits.md');
-        const text = await response.text();
-        setCreditsContent(text);
-      } catch (error) {
-        console.error('加载演职人员名单失败:', error);
-        setCreditsContent('# 演职人员名单\n\n加载失败，请刷新页面重试。');
-      } finally {
-        setLoading(false);
+function readCredits() {
+  const [title, ...lines] = readFileSync(join(process.cwd(), 'public', 'credits.md'), 'utf8')
+    .split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const sections: CreditSection[] = [{ title: '', rows: [], names: [] }];
+  let current = sections[0];
+  let role = '';
+
+  // Second-level headings start a team, and third-level headings label its roles.
+  for (const line of lines) {
+    const heading = /^(#{2,3}) (.+)$/.exec(line);
+    if (heading) {
+      role = heading[1] === '###' ? heading[2] : '';
+      if (!role) {
+        current = { title: heading[2], rows: [], names: [] };
+        sections.push(current);
       }
-    };
+      continue;
+    }
 
-    loadCredits();
-  }, []);
+    const row = /^\*\*([^*]+)\*\*\s*[：:]\s*(.+)$/.exec(line);
+    if (row) {
+      current.rows.push({ role: row[1], names: row[2] });
+    } else if (role) {
+      current.rows.push({ role, names: line });
+      role = '';
+    } else {
+      current.names.push(line);
+    }
+  }
+
+  return { title: title.replace(/^\*\*|\*\*$/g, ''), sections };
+}
+
+function Names({ text, centered = false }: { text: string; centered?: boolean }) {
+  const names = text.split(/[、，,\s]+/).filter(Boolean);
 
   return (
-    <div 
-      className="festival-backdrop min-h-screen"
-    >
-      {/* 导航栏 */}
+    <span className={`flex flex-wrap gap-x-1 gap-y-0 ${centered ? 'justify-center' : ''}`}>
+      {names.map((name, index) => (
+        <span key={index} className="whitespace-nowrap">{name}{index < names.length - 1 ? '、' : ''}</span>
+      ))}
+    </span>
+  );
+}
+
+export default function CreditsPage() {
+  const { title, sections } = readCredits();
+
+  return (
+    <div className="festival-backdrop min-h-screen">
       <GuestNavBar />
+      <main className="mx-auto max-w-5xl px-3 pb-24 pt-4 sm:px-4 sm:pb-0 sm:pt-20">
+        <article className="festival-panel rounded-lg px-5 py-8 text-[#273343] sm:px-12 sm:py-10">
+          <header className="mb-8 sm:mb-10">
+            <h1 className="text-center text-3xl font-semibold tracking-wide sm:text-4xl">工作人员表</h1>
+            <p className="mt-7 border-b border-[#273343]/15 pb-6 text-base leading-relaxed sm:text-xl">{title}</p>
+          </header>
 
-      <div className="max-w-2xl mx-auto px-4 pb-24 pt-4 sm:pb-0 sm:pt-20">
-        <div className="festival-panel rounded-2xl p-4 sm:p-8">
-          <h1 className="text-3xl font-bold text-gray-800 drop-shadow-lg mb-6 text-center">
-            工作人员表
-          </h1>
-
-          <div className="w-full">
-            {loading ? (
-              <div className="text-center py-12">
-                <div className="text-gray-600 drop-shadow-lg">加载中...</div>
-              </div>
-            ) : (
-              <div className="max-w-none">
-                <MarkdownRenderer content={creditsContent} formatNames={true} />
-              </div>
-            )}
+          <div className="space-y-9 sm:space-y-12">
+            {sections.map((section, sectionIndex) => (
+              <section key={section.title || `opening-${sectionIndex}`} aria-label={section.title || '导演与统筹'}>
+                {section.title && <h2 className="mb-5 text-center text-xl font-semibold tracking-wide sm:mb-7 sm:text-2xl">{section.title}</h2>}
+                {section.rows.length > 0 && (
+                  <dl className="space-y-5 sm:space-y-7">
+                    {section.rows.map(({ role, names }, index) => (
+                      <div key={index} className="grid grid-cols-[6.5em_minmax(0,1fr)] items-start gap-x-3 text-base leading-relaxed sm:grid-cols-[9em_minmax(0,1fr)] sm:gap-x-5 sm:text-xl">
+                        <dt className="font-semibold">{role}</dt>
+                        <dd className="min-w-0 text-[#45566a]"><Names text={names} /></dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+                {section.names.map((names, index) => (
+                  <p key={index} className="text-center text-base leading-8 text-[#45566a] sm:text-xl sm:leading-9">
+                    <Names text={names} centered />
+                  </p>
+                ))}
+              </section>
+            ))}
           </div>
-        </div>
-        
+        </article>
+
         <SiteFooter className="mt-4 pb-4 text-[#f1e4d8] drop-shadow-md" />
-      </div>
+      </main>
     </div>
   );
 }

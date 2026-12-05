@@ -3,7 +3,10 @@ import { isIP } from 'node:net';
 import type { Danmaku, DanmakuReview, DanmakuSettings } from '../types';
 import { getDatabase, insertDanmaku, transaction } from './database';
 import { canonicalIp } from './ip';
-import { getDanmakuSettings, guardDay, isDanmakuSubmissionOpen, reviewDanmaku, RULES_UNDECIDED } from './danmakuPolicy';
+import {
+  DANMAKU_DUPLICATE_WINDOW_MS, duplicateContentKey, getDanmakuSettings,
+  guardDay, isDanmakuSubmissionOpen, reviewDanmaku, RULES_UNDECIDED,
+} from './danmakuPolicy';
 import { getDanmakuAiMode, isDanmakuAiIpCooldownEnabled } from './danmakuAi';
 
 export const DANMAKU_CLIENT_COOKIE = 'lveying_danmaku_client';
@@ -39,7 +42,7 @@ export function getDanmakuClientId(request: Request): string {
 type Submission =
   | { ok: true; danmaku: Danmaku }
   | { ok: false; reason: 'banned' | 'closed' }
-  | { ok: false; reason: 'rate_limit' | 'duplicate'; retryAfter: number };
+  | { ok: false; reason: 'rate_limit'; retryAfter: number };
 
 export function submitDanmaku(
   content: string, ip: string, clientId: string,
@@ -49,9 +52,10 @@ export function submitDanmaku(
   const canonical = canonicalIp(ip);
   if (!canonical) throw new Error('无效的弹幕 IP');
   ip = canonical;
-  const normalizedContent = content.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+  const normalizedContent = duplicateContentKey(content);
   const contentHash = createHash('sha256').update(normalizedContent).digest('hex');
   const ipKey = ipRateKey(ip);
+  let duplicateContent = false;
 
   // 开放状态、限频检查、计数和消息写入使用同一个事务。
   return transaction(db, () => {
@@ -88,25 +92,29 @@ export function submitDanmaku(
         WHERE client_key = ? AND content_hash = ? AND timestamp > ?`).get(clientId, contentHash, cutoff)!;
 
       let retryAt = now;
-      let reason: 'rate_limit' | 'duplicate' = 'rate_limit';
-      const deferUntil = (at: number, cause: typeof reason = 'rate_limit') => {
-        if (at > retryAt) { retryAt = at; reason = cause; }
+      const deferUntil = (at: number) => {
+        if (at > retryAt) retryAt = at;
       };
       if (client.latest !== null) deferUntil(Number(client.latest) + policy.intervalSeconds * 1000);
       if (Number(client.count) >= policy.clientPerMinute) deferUntil(Number(client.oldest) + WINDOW_MS);
       if (Number(network.count) >= policy.ipPerMinute) deferUntil(Number(network.oldest) + WINDOW_MS);
-      if (policy.rejectDuplicates && duplicate.latest !== null) deferUntil(Number(duplicate.latest) + WINDOW_MS, 'duplicate');
+      duplicateContent = policy.rejectDuplicates && duplicate.latest !== null
+        && Number(duplicate.latest) + DANMAKU_DUPLICATE_WINDOW_MS > now;
       if (retryAt > now) {
         const retryAfter = Math.max(1, Math.ceil((retryAt - now) / 1000));
-        countBlocked(reason);
-        return { ok: false, reason, retryAfter };
+        countBlocked('rate_limit');
+        return { ok: false, reason: 'rate_limit', retryAfter };
       }
 
       db.prepare('INSERT INTO danmaku_rate_events (client_key, ip_key, content_hash, timestamp) VALUES (?, ?, ?, ?)')
         .run(clientId, ipKey, contentHash, now);
+      if (duplicateContent) countBlocked('duplicate');
     }
     db.prepare('INSERT INTO danmaku_submission_events (ip_key, timestamp) VALUES (?, ?)').run(ipKey, now);
-    const review = reviewDanmaku(content, config.moderation);
+    const initialReview = reviewDanmaku(content, config.moderation);
+    const review = duplicateContent && initialReview.status !== 'rejected'
+      ? { status: 'pending' as const, source: 'auto' as const, reason: '重复内容已记录，转人工审核' }
+      : initialReview;
     const approved = review.status === 'approved';
     const danmaku: Danmaku = { id: randomUUID(), content, timestamp: now, censor: approved, ip,
       ...(approved ? { censoredAt: now } : {}), review };

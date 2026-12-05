@@ -27,24 +27,18 @@ function parseHttpsLink(value: string): URL | null {
 }
 
 export function getFestivalVideo(value: string): { url: string } | null {
+  if (typeof value !== 'string' || value.length > MAX_LINK_LENGTH) return null;
+  if (/^\/media\/[a-z0-9_-]+(?:\/[a-z0-9_-]+)*\.mp4$/i.test(value)) return { url: value };
+
   const url = parseHttpsLink(value);
-  if (!url) return null;
-  const isChannelsPost = url.hostname === 'channels.weixin.qq.com'
-    && /^\/platform\/post\/[\w-]+\/?$/.test(url.pathname);
-  const isChannelsFeed = url.hostname === 'channels.weixin.qq.com'
-    && url.pathname === '/web/pages/feed'
-    && (url.searchParams.has('feedId') || url.searchParams.has('exportKey'));
-  const isWeixinVideo = url.hostname === 'weixin.qq.com'
-    && /^\/sph\/[\w-]+\/?$/.test(url.pathname);
-  return isChannelsPost || isChannelsFeed || isWeixinVideo ? { url: url.href } : null;
+  return url && /\.mp4$/i.test(url.pathname) ? { url: url.href } : null;
 }
 
 export function getHomepageLinks(): HomepageLinks {
   const row = getDatabase().prepare("SELECT value FROM settings WHERE key = 'homepage_links'").get();
   if (!row) return defaults;
   const settings = JSON.parse(String(row.value)) as HomepageLinks;
-  // Ignore a legacy Bilibili URL so it does not prevent administrators from
-  // saving articles or replacing the video link with a Channels share URL.
+  // Ignore older sharing links so they do not block editing the articles.
   return { ...settings, videoUrl: getFestivalVideo(settings.videoUrl)?.url ?? '' };
 }
 
@@ -56,7 +50,7 @@ export function saveHomepageLinks(input: unknown): HomepageLinks {
   }
   const videoUrl = body.videoUrl.trim();
   const video = videoUrl ? getFestivalVideo(videoUrl) : null;
-  if (videoUrl && !video) throw new HomepageLinksError('请输入有效的微信视频号分享链接');
+  if (videoUrl && !video) throw new HomepageLinksError('请输入 HTTPS 的 MP4 文件直链，或填写 /media/ 下的 MP4 路径');
 
   const articles = body.articles.map((article, index) => {
     const title = typeof article?.title === 'string' ? article.title.trim() : '';
