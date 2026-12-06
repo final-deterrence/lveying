@@ -24,7 +24,7 @@ export default function DanmakuProjectionPage() {
         <div className={styles.content}>
           <header className={styles.qrHeader}>
             <div className={styles.qrFrame}>
-              <Image src="/festival_eesast_qrcode.svg" alt="学生节网站二维码" width={148} height={148} priority />
+              <Image src="/festival_eesast_qrcode_v2.svg" alt="学生节网站二维码" width={148} height={148} priority />
             </div>
             <p className={styles.qrLabel}>扫码加入弹幕互动</p>
           </header>
