@@ -14,7 +14,9 @@ export default function AdminProgramsPage() {
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [published, setPublished] = useState(false);
+  const [currentEnabled, setCurrentEnabled] = useState(true);
   const [savingPublication, setSavingPublication] = useState(false);
+  const [savingCurrentMode, setSavingCurrentMode] = useState(false);
   const [publicationError, setPublicationError] = useState('');
   const [importingSchedule, setImportingSchedule] = useState(false);
   const [importNotice, setImportNotice] = useState('');
@@ -59,6 +61,7 @@ export default function AdminProgramsPage() {
         }
         setPrograms(data.programs);
         setPublished(data.published);
+        setCurrentEnabled(data.currentEnabled !== false);
       } catch (error) {
         console.error('获取节目单失败:', error);
         setLoadError(true);
@@ -96,6 +99,28 @@ export default function AdminProgramsPage() {
       setPublicationError('更新发布状态失败，请重试');
     } finally {
       setSavingPublication(false);
+    }
+  };
+
+  const updateCurrentMode = async () => {
+    const token = localStorage.getItem('adminToken');
+    if (!token) { router.replace('/admin'); return; }
+
+    setSavingCurrentMode(true);
+    setPublicationError('');
+    try {
+      const response = await fetch('/api/programs', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ currentEnabled: !currentEnabled }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || '更新播出状态失败');
+      setCurrentEnabled(data.currentEnabled);
+    } catch (error) {
+      setPublicationError(error instanceof Error ? error.message : '更新播出状态失败，请重试');
+    } finally {
+      setSavingCurrentMode(false);
     }
   };
 
@@ -415,7 +440,30 @@ export default function AdminProgramsPage() {
               {publicationError && <p role="alert" className="mt-2 text-sm text-red-700">{publicationError}</p>}
             </section>
           )}
-          
+
+          {!loadError && (
+            <section aria-labelledby="program-current-mode" className="mt-4 rounded-xl bg-white p-4 shadow-lg sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 id="program-current-mode" className="text-lg font-semibold text-gray-800">当前播出状态</h2>
+                  <p role="status" className="mt-1 text-sm text-gray-600">
+                    {currentEnabled ? '自动高亮下一项未完成节目。' : '暂无节目正在播出，观众节目单和左侧大屏都不会高亮节目。'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={updateCurrentMode}
+                  disabled={savingCurrentMode || saving || savingPublication}
+                  className={`rounded-lg px-4 py-2 font-medium text-white disabled:opacity-50 ${
+                    currentEnabled ? 'bg-gray-600 hover:bg-gray-700' : 'bg-[#743a43] hover:bg-[#633139]'
+                  }`}
+                >
+                  {savingCurrentMode ? '切换中…' : currentEnabled ? '暂无节目播出' : '恢复自动高亮'}
+                </button>
+              </div>
+            </section>
+          )}
+
           <div className="mt-4 bg-white rounded-xl shadow-lg p-6">
             <div className="flex justify-between items-center mb-4">
               <span className="text-lg font-semibold text-gray-800">

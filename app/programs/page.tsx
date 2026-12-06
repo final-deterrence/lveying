@@ -11,6 +11,7 @@ export default function ProgramsPage() {
   const [programs, setPrograms] = useState<Program[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [currentProgramId, setCurrentProgramId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const fetchPrograms = async () => {
@@ -19,6 +20,7 @@ export default function ProgramsPage() {
       if (!response.ok) throw new Error('获取节目单失败');
       const data = await response.json();
       setPrograms(data.programs);
+      setCurrentProgramId(typeof data.currentProgramId === 'string' ? data.currentProgramId : null);
       setLoadError(false);
     } catch (error) {
       console.error('获取节目单失败:', error);
@@ -38,9 +40,6 @@ export default function ProgramsPage() {
   }, []);
 
 
-
-  // API 已按节目顺序排列；ID 只作标识，不参与排序。
-  const currentProgramId = programs.find(p => !p.completed)?.id;
 
   const toggleExpand = useCallback((id: string) => {
     setExpandedId(prev => prev === id ? null : id);

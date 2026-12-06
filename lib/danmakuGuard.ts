@@ -8,6 +8,7 @@ import {
   guardDay, isDanmakuSubmissionOpen, reviewDanmaku, RULES_UNDECIDED,
 } from './danmakuPolicy';
 import { getDanmakuAiMode, isDanmakuAiIpCooldownEnabled } from './danmakuAi';
+import { isDanmakuLengthValid } from './danmakuLength';
 
 export const DANMAKU_CLIENT_COOKIE = 'lveying_danmaku_client';
 export const MAX_DANMAKU_BODY_BYTES = 4096;
@@ -43,6 +44,20 @@ type Submission =
   | { ok: true; danmaku: Danmaku }
   | { ok: false; reason: 'banned' | 'closed' }
   | { ok: false; reason: 'rate_limit'; retryAfter: number };
+
+function findPreviousManualDecision(db: ReturnType<typeof getDatabase>, content: string): DanmakuReview | null {
+  const row = db.prepare(`SELECT COALESCE(r.status, 'approved') AS status
+    FROM danmakus d LEFT JOIN danmaku_reviews r ON r.danmaku_id = d.id
+    WHERE d.content = ? AND (r.source = 'manual' OR (r.danmaku_id IS NULL AND d.censor = 1))
+    ORDER BY d.seq DESC LIMIT 1`).get(content);
+  if (!row || (row.status !== 'approved' && row.status !== 'rejected')) return null;
+  const status = row.status as DanmakuReview['status'];
+  return {
+    status,
+    source: 'auto',
+    reason: `复用历史人工审核结论：${status === 'approved' ? '通过' : '拦截'}`,
+  };
+}
 
 export function submitDanmaku(
   content: string, ip: string, clientId: string,
@@ -111,8 +126,11 @@ export function submitDanmaku(
       if (duplicateContent) countBlocked('duplicate');
     }
     db.prepare('INSERT INTO danmaku_submission_events (ip_key, timestamp) VALUES (?, ?)').run(ipKey, now);
-    const initialReview = reviewDanmaku(content, config.moderation);
-    const review = duplicateContent && initialReview.status !== 'rejected'
+    const ruleReview = reviewDanmaku(content, config.moderation);
+    const previousDecision = config.moderation.enabled && ruleReview.status !== 'rejected'
+      ? findPreviousManualDecision(db, content) : null;
+    const initialReview = previousDecision ?? ruleReview;
+    const review = duplicateContent && !previousDecision && initialReview.status !== 'rejected'
       ? { status: 'pending' as const, source: 'auto' as const, reason: '重复内容已记录，转人工审核' }
       : initialReview;
     const approved = review.status === 'approved';
@@ -125,7 +143,7 @@ export function submitDanmaku(
   });
 }
 
-function deleteRejectedWithinTransaction(db: ReturnType<typeof getDatabase>, danmaku: Danmaku, clientId: string, now: number): void {
+function recordRejectedWithinTransaction(db: ReturnType<typeof getDatabase>, danmaku: Danmaku, clientId: string, now: number): void {
   const ip = danmaku.ip;
   if (!ip) return;
   db.prepare('INSERT INTO danmaku_ai_violation_events (danmaku_id, client_key, ip, timestamp) VALUES (?, ?, ?, ?)')
@@ -144,12 +162,11 @@ function deleteRejectedWithinTransaction(db: ReturnType<typeof getDatabase>, dan
       block.run('ip', ip, now + 2 * WINDOW_MS);
     }
   }
-  db.prepare('DELETE FROM danmakus WHERE id = ?').run(danmaku.id);
 }
 
-export function deleteRejectedDanmaku(danmaku: Danmaku, clientId: string, now = Date.now()): void {
+export function recordRejectedDanmaku(danmaku: Danmaku, clientId: string, now = Date.now()): void {
   const db = getDatabase();
-  transaction(db, () => deleteRejectedWithinTransaction(db, danmaku, clientId, now));
+  transaction(db, () => recordRejectedWithinTransaction(db, danmaku, clientId, now));
 }
 
 export function saveDanmakuAiReview(danmaku: Danmaku, clientId: string, review: DanmakuReview, now = Date.now()): void {
@@ -172,7 +189,7 @@ export function saveDanmakuAiReview(danmaku: Danmaku, clientId: string, review: 
       return;
     }
 
-    deleteRejectedWithinTransaction(db, danmaku, clientId, now);
+    recordRejectedWithinTransaction(db, danmaku, clientId, now);
   });
 }
 
@@ -202,6 +219,8 @@ export async function readDanmakuContent(request: Request): Promise<string> {
   catch { throw new DanmakuBodyError(400, '请求内容必须是有效 JSON'); }
   const content = parsed && typeof parsed === 'object' && 'content' in parsed ? parsed.content : undefined;
   if (typeof content !== 'string' || !content.trim()) throw new DanmakuBodyError(400, '弹幕内容不能为空');
-  if (content.trim().length > 40) throw new DanmakuBodyError(400, '弹幕不能超过40字');
+  if (!isDanmakuLengthValid(content.trim())) {
+    throw new DanmakuBodyError(400, '弹幕超出长度限制（汉字及全角字符按2计，其他字符按1计，上限40）');
+  }
   return content.trim();
 }

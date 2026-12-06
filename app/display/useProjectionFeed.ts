@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 
 export function useProjectionFeed<T>(url: string, field: string, interval: number) {
   const [items, setItems] = useState<T[]>([]);
+  const [currentProgramId, setCurrentProgramId] = useState<string | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
 
   useEffect(() => {
@@ -31,6 +32,7 @@ export function useProjectionFeed<T>(url: string, field: string, interval: numbe
           previous = snapshot;
           setItems(next);
         }
+        setCurrentProgramId(typeof data.currentProgramId === 'string' ? data.currentProgramId : null);
         setStatus('ready');
       } catch {
         if (!disposed) setStatus('error');
@@ -44,5 +46,5 @@ export function useProjectionFeed<T>(url: string, field: string, interval: numbe
     return () => { disposed = true; request?.abort(); clearTimeout(timer); };
   }, [url, field, interval]);
 
-  return { items, status };
+  return { items, status, currentProgramId };
 }

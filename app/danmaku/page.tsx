@@ -4,6 +4,7 @@ import SiteFooter from '@/components/SiteFooter';
 import React, { useState, useEffect, useCallback } from 'react';
 import Image from 'next/image';
 import GuestNavBar from '@/components/GuestNavBar';
+import { getDanmakuLengthUnits, isDanmakuLengthValid, MAX_DANMAKU_LENGTH_UNITS } from '@/lib/danmakuLength';
 
 interface Danmaku {
   id: string;
@@ -11,6 +12,7 @@ interface Danmaku {
   timestamp: number;
   censor: boolean;
   censoredAt?: number;
+  repeatCount?: number;
 }
 
 export default function DanmakuPage() {
@@ -68,8 +70,8 @@ export default function DanmakuPage() {
       return;
     }
     
-    if (content.trim().length > 20) {
-      setMessage('弹幕不能超过20字');
+    if (!isDanmakuLengthValid(content.trim())) {
+      setMessage('弹幕超出长度限制（汉字及全角字符按2计，其他字符按1计，上限40）');
       return;
     }
 
@@ -141,8 +143,11 @@ export default function DanmakuPage() {
                           isNew ? 'animate-slide-up-fade-in' : ''
                         }`}
                       >
-                        <div className="backdrop-blur-md bg-white/40 rounded-full px-6 py-3 border border-white/20 hover:bg-white/50 transition-all max-w-full shadow-lg">
-                          <p className="text-gray-800 drop-shadow-md break-words font-medium">{danmaku.content}</p>
+                        <div className="inline-flex items-center gap-3 backdrop-blur-md bg-white/40 rounded-full px-6 py-3 border border-white/20 hover:bg-white/50 transition-all max-w-full shadow-lg">
+                          <p className="min-w-0 text-gray-800 drop-shadow-md break-words font-medium">{danmaku.content}</p>
+                          {(danmaku.repeatCount ?? 1) > 1 && (
+                            <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-600/80">×{danmaku.repeatCount}</span>
+                          )}
                         </div>
                       </div>
                     );
@@ -172,18 +177,21 @@ export default function DanmakuPage() {
                   onChange={(e) => setContent(e.target.value)}
                   placeholder="弹幕经审核后将公开展示"
                   aria-label="弹幕内容"
-                  maxLength={20}
+                  maxLength={80}
                   className="min-w-0 flex-1 px-4 py-3 backdrop-blur-md bg-white/80 border-2 border-white/30 rounded-full focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition-all text-gray-800"
                 />
                 <button
                   type="submit"
-                  disabled={sending || !content.trim() || content.trim().length > 20}
+                  disabled={sending || !content.trim() || !isDanmakuLengthValid(content.trim())}
                   aria-label="发送弹幕"
                   className="h-12 w-12 shrink-0 sm:h-14 sm:w-14 backdrop-blur-md bg-gradient-to-r from-blue-500/80 to-cyan-500/80 rounded-full shadow-lg border border-white/30 hover:from-blue-600/80 hover:to-cyan-600/80 transform hover:scale-110 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none flex items-center justify-center"
                 >
                   <Image src="/send.png" alt="发送" width={24} height={24} className="drop-shadow-lg" />
                 </button>
               </div>
+              <p className="mt-2 px-4 text-xs text-gray-500" aria-live="polite">
+                  长度 {getDanmakuLengthUnits(content)}/{MAX_DANMAKU_LENGTH_UNITS}
+              </p>
             </form>
           ) : (
             <p role="status" className="py-2 text-center font-medium text-gray-700">

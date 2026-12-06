@@ -18,8 +18,15 @@ export async function GET(request: Request) {
   try {
     const isAdmin = verifyAdmin(request)?.role === 'admin';
     const programs = dataStore.getHierarchicalPrograms(!isAdmin);
+    const currentEnabled = dataStore.isProgramCurrentEnabled();
+    const currentProgramId = currentEnabled ? programs.find(program => !program.completed)?.id ?? null : null;
     return NextResponse.json(
-      isAdmin ? { programs, published: dataStore.isProgramSchedulePublished() } : { programs },
+      isAdmin ? {
+        programs,
+        published: dataStore.isProgramSchedulePublished(),
+        currentProgramId,
+        currentEnabled,
+      } : programs.length > 0 ? { programs, currentProgramId, currentEnabled } : { programs },
       { headers: { 'Cache-Control': 'no-store', Vary: 'Authorization' } },
     );
   } catch (error) {
@@ -53,19 +60,31 @@ export async function POST(request: Request) {
   }
 }
 
-// PATCH - 更新单个节目状态（需要管理员权限）
+// PATCH - 更新完成状态或当前节目显示（需要管理员权限）
 export async function PATCH(request: Request) {
   try {
-    const user = verifyAdmin(request);
-    if (!user) {
+    if (verifyAdmin(request)?.role !== 'admin') {
       return NextResponse.json(
         { error: '未授权' },
         { status: 401 }
       );
     }
 
-    const { id, completed } = await request.json();
-    dataStore.updateProgramStatus(id, completed);
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: '节目状态参数错误' }, { status: 400 });
+    }
+    if (typeof body.currentEnabled === 'boolean') {
+      dataStore.setProgramCurrentEnabled(body.currentEnabled);
+      return NextResponse.json({
+        success: true,
+        currentEnabled: body.currentEnabled,
+      }, { headers: { 'Cache-Control': 'no-store' } });
+    }
+    if (typeof body.id !== 'string' || !body.id || typeof body.completed !== 'boolean') {
+      return NextResponse.json({ error: '节目状态参数错误' }, { status: 400 });
+    }
+    dataStore.updateProgramStatus(body.id, body.completed);
 
     return NextResponse.json({ success: true });
   } catch (error) {

@@ -255,13 +255,12 @@ export default function LotteryDisplayPage() {
     if (current.result.numbers.length > 1) {
       const number = Number(ticketChoice);
       if (!ticketChoice || !current.result.numbers.includes(number)) return;
-      if (window.confirm('确认奖券 '+formatNumber(number)+' 无效？此席位将单独滚号，其余中奖票继续有效。')) updateTicket('withdraw',number);
+      updateTicket('withdraw',number);
       return;
     }
     void perform(async () => {
       const s = latest.current;
       if ((s.scene !== 15 && s.scene !== 16) || s.rolling || !s.result || s.result.numbers.length !== 1 || s.revealed !== 1) return;
-      if (!window.confirm('确认 ' + formatNumber(s.result.numbers[0]) + ' 核券无效并重新抽取特等奖？')) return;
       await lotteryApi('PUT', { id: s.result.id, action: 'invalidate', reason: '现场核券无效' });
       const completed = { ...s.completed }; delete completed[15];
       save({ ...s, ...emptyBatch, completed, scene: 15, rolling: true, drafts:{...s.drafts,15:{title:s.result.title,count:1}}, cueStartedAt: Date.now() });
@@ -280,10 +279,22 @@ export default function LotteryDisplayPage() {
   }, [state.scene, state.cueStartedAt, config]);
   useEffect(() => {
     const keydown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-      if (e.target instanceof HTMLElement && e.target.closest('input,textarea,select,[contenteditable="true"]')) return;
+      if (e.defaultPrevented || e.repeat || e.isComposing) return;
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      const grandPrizeRedraw = e.ctrlKey && e.altKey && e.shiftKey && !e.metaKey && e.key === 'Backspace';
+      if (grandPrizeRedraw) {
+        if (!target?.closest('input,textarea,[contenteditable="true"]')
+          && latest.current.request?.award === 'grand'
+          && (latest.current.scene === 15 || latest.current.scene === 16)) {
+          e.preventDefault();
+          redraw();
+        }
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      if (target?.closest('input,textarea,select,[contenteditable="true"]')) return;
       const key = e.key.toLowerCase();
-      if (e.target instanceof HTMLElement && e.target.closest('button,a') && [' ', 'enter'].includes(key)) return;
+      if (target?.closest('button,a') && [' ', 'enter'].includes(key)) return;
       if ([' ', 'enter', 'arrowright', 'pagedown'].includes(key)) advance();
       else if (key === 'arrowleft' || key === 'pageup') step(-1);
       else if (key === 'h') rememberControls(!controls);
@@ -392,9 +403,9 @@ export default function LotteryDisplayPage() {
           <option value="">选择票号</option>
           {(state.scene===16?view?.heroNumbers:view?.slots)?.map(n=>n!==null && <option key={n} value={n}>{formatNumber(n)}</option>)}
         </select></label>}
-        <button onClick={redraw} disabled={busy || (state.result.numbers.length>1 && !ticketChoice)}>核券无效 · 重抽</button>
+        <button onClick={redraw} disabled={busy || (state.result.numbers.length>1 && !ticketChoice)} title="快捷键 Ctrl+Alt+Shift+Backspace">核券无效 · 直接重抽</button>
       </>}
-      <p>入场和显影中按空格可快进。号码滚动时按空格开奖，定格后再按进入下一幕。← 回退，1–4 选奖，N 改名额，R 重看入场，M 切换音效，F 全屏，H 收起导播台。</p>
+      <p>入场和显影中按空格可快进。号码滚动时按空格开奖，定格后再按进入下一幕。特等奖核券后可按 Ctrl+Alt+Shift+Backspace 直接重抽。← 回退，1–4 选奖，N 改名额，R 重看入场，M 切换音效，F 全屏，H 收起导播台。</p>
     </aside>}
     <style jsx>{`
       .controls{position:fixed;right:16px;top:16px;z-index:10;background:#101a18f5;color:#edf5f0;border:1px solid #50645d;border-radius:8px;padding:16px;width:min(330px,94vw);max-height:94vh;overflow:auto;font:15px/1.5 system-ui}

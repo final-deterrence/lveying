@@ -21,7 +21,7 @@ fs.mkdirSync(path.dirname(path.join(compiled, ticketModule)), { recursive: true 
 fs.copyFileSync(path.join(root, ticketModule), path.join(compiled, ticketModule));
 const files = [
   'lib/defaultData.ts', 'lib/ip.ts', 'lib/database.ts', 'lib/dataStore.ts', 'lib/userManager.ts', 'lib/auth.ts', 'lib/adminPassword.ts',
-  'lib/danmakuPolicy.ts', 'lib/danmakuGuard.ts', 'lib/danmakuAi.ts', 'lib/lotteryStage.ts', 'app/api/admin/banned-ips/route.ts',
+  'lib/danmakuPolicy.ts', 'lib/danmakuLength.ts', 'lib/danmakuGuard.ts', 'lib/danmakuAi.ts', 'lib/lotteryStage.ts', 'app/api/admin/banned-ips/route.ts',
   'app/api/admin/danmaku-settings/route.ts',
   'app/api/lottery/draw/route.ts', 'app/api/lottery/history/route.ts', 'app/api/lottery/result/route.ts',
   'app/api/danmaku/route.ts', 'app/api/danmaku/public/route.ts', 'app/api/danmaku/censored/route.ts',
@@ -525,6 +525,37 @@ test('自动通过、拦截和待审独立统计；原因仅后台返回；人�
   assert.equal(getDatabase().prepare('SELECT COUNT(*) AS n FROM danmaku_reviews WHERE danmaku_id = ?').get(approved.id).n, 0);
 });
 
+test('完全相同的弹幕复用最近人工结论；拦截规则和待审重置优先', () => {
+  fixture();
+  setDanmakuSubmissionOpen(true);
+  const store = new DataStore();
+  const original = submitDanmaku('这句话由管理员决定', '1.2.3.4', 'first-browser').danmaku;
+  assert.equal(original.review.status, 'pending');
+  store.updateDanmakuReview(original.id, 'approved');
+
+  const approvedCopy = submitDanmaku('这句话由管理员决定', '1.2.3.4', 'second-browser').danmaku;
+  assert.equal(approvedCopy.review.status, 'approved');
+  assert.match(approvedCopy.review.reason, /历史人工审核结论/);
+  assert.equal(approvedCopy.review.source, 'auto');
+  assert.equal(submitDanmaku('这句话由管理员决定！', '1.2.3.4', 'third-browser').danmaku.review.status, 'pending');
+
+  const rejectedOriginal = submitDanmaku('另一句需要拦截', '1.2.3.4', 'fourth-browser').danmaku;
+  store.updateDanmakuReview(rejectedOriginal.id, 'rejected');
+  const rejectedCopy = submitDanmaku('另一句需要拦截', '1.2.3.4', 'fifth-browser').danmaku;
+  assert.equal(rejectedCopy.review.status, 'rejected');
+  assert.match(rejectedCopy.review.reason, /历史人工审核结论/);
+
+  store.updateDanmakuReview(original.id, 'pending');
+  const resetCopy = submitDanmaku('这句话由管理员决定', '1.2.3.4', 'sixth-browser').danmaku;
+  assert.equal(resetCopy.review.status, 'pending');
+
+  const settings = getDanmakuSettings();
+  settings.moderation.blockTerms.push('这句话由管理员决定');
+  const blockedCopy = submitDanmaku('这句话由管理员决定', '1.2.3.4', 'seventh-browser', settings).danmaku;
+  assert.equal(blockedCopy.review.status, 'rejected');
+  assert.match(blockedCopy.review.reason, /拦截词/);
+});
+
 test('同一浏览器间隔 5 秒、滚动一分钟最多 10 条；清空弹幕不重置限流', () => {
   fixture();
   setDanmakuSubmissionOpen(true);
@@ -575,7 +606,9 @@ test('同一浏览器重复内容分别进入审核，已通过内容在大屏�
   assert.equal(submitDanmaku('HELLO world', '1.2.3.4', 'b', settings, now + 5000).danmaku.review.status, 'approved');
   assert.equal(store.getDanmakus(1, 50, 'all').danmakus.filter(item => item.content.normalize('NFKC').toLowerCase().includes('hello')).length, 3);
   assert.equal(store.getDanmakus(1, 50, 'pending').danmakus[0].id, duplicate.danmaku.id);
-  assert.equal(store.getPublicDanmakus().filter(item => item.content.toLowerCase().includes('hello')).length, 1);
+  const recentHello = store.getPublicDanmakus().filter(item => item.content.toLowerCase().includes('hello'));
+  assert.equal(recentHello.length, 1);
+  assert.equal(recentHello[0].repeatCount, 2);
   getDatabase().close();
   globalThis.lveyingDatabases.delete(path.join(directory, 'lveying.sqlite'));
   const afterRestart = submitDanmaku('hello world', '1.2.3.4', 'a', settings, now + 10000);
@@ -583,7 +616,27 @@ test('同一浏览器重复内容分别进入审核，已通过内容在大屏�
   assert.equal(afterRestart.danmaku.review.status, 'pending');
   assert.equal(new DataStore().getDanmakus(1, 50, 'pending').danmakus.length, 2);
   assert.equal(submitDanmaku('hello world', '1.2.3.4', 'a', settings, now + 70000).danmaku.review.status, 'approved');
-  assert.equal(new DataStore().getPublicDanmakus().filter(item => item.content.toLowerCase().includes('hello')).length, 2);
+  const separatedHello = new DataStore().getPublicDanmakus().filter(item => item.content.toLowerCase().includes('hello'));
+  assert.equal(separatedHello.length, 2);
+  assert.deepEqual(separatedHello.map(item => item.repeatCount), [1, 2]);
+});
+
+test('相同弹幕在不足一分钟时合并，间隔达到一分钟后重新显示', () => {
+  fixture();
+  setDanmakuSubmissionOpen(true);
+  const settings = getDanmakuSettings();
+  settings.moderation.allowPhrases = ['同一句话'];
+  const now = Date.now();
+
+  for (const [clientId, timestamp] of [['first', now], ['second', now + 59_999], ['third', now + 119_999]]) {
+    const result = submitDanmaku('同一句话', '1.2.3.4', clientId, settings, timestamp);
+    assert.equal(result.ok, true);
+    assert.equal(result.danmaku.review.status, 'approved');
+  }
+
+  const repeated = new DataStore().getPublicDanmakus();
+  assert.equal(repeated.length, 2);
+  assert.deepEqual(repeated.map(item => item.repeatCount), [1, 2]);
 });
 
 test('服务端事务失败时限流计数、弹幕和审核记录一起回滚', () => {
@@ -659,14 +712,18 @@ test('弹幕接口检查 JSON 和实际请求体大小，超大流式请求不�
   setDanmakuSubmissionOpen(true);
   const api = require(path.join(compiled, 'app/api/danmaku/route.js'));
   const url = 'http://localhost/api/danmaku';
-  for (const body of ['{', 'null', '[]', JSON.stringify({ content: 12 }), JSON.stringify({ content: '  ' }), JSON.stringify({ content: '字'.repeat(41) })]) {
+  for (const body of ['{', 'null', '[]', JSON.stringify({ content: 12 }), JSON.stringify({ content: '  ' }), JSON.stringify({ content: '字'.repeat(21) }), JSON.stringify({ content: 'a'.repeat(41) })]) {
     const response = await api.POST(new Request(url, { method: 'POST', headers: { 'X-Real-IP': '1.2.3.4' }, body }));
     assert.equal(response.status, 400, body);
+  }
+  for (const content of ['字'.repeat(20), 'a'.repeat(40), '😀'.repeat(40)]) {
+    const response = await api.POST(new Request(url, { method: 'POST', headers: { 'X-Real-IP': '1.2.3.4' }, body: JSON.stringify({ content }) }));
+    assert.equal(response.status, 200);
   }
   const stream = new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode('x'.repeat(4097))); controller.close(); } });
   const response = await api.POST(new Request(url, { method: 'POST', headers: { 'X-Real-IP': '1.2.3.4', 'Content-Length': '1' }, body: stream, duplex: 'half' }));
   assert.equal(response.status, 413);
-  assert.equal(new DataStore().getDanmakus().stats.total, 0);
+  assert.equal(new DataStore().getDanmakus().stats.total, 3);
 });
 
 test('后台规则接口鉴权、校验、试审不发布；保存即时生效，旧审核状态保留', async () => {
@@ -1104,10 +1161,11 @@ test('中转 AI 试审、建议、自动发布和失败兜底，迟到的结果�
   assert.deepEqual(store.getCensoredDanmakus(), []);
   process.env.DANMAKU_AI_MODE = 'auto';
   assert.equal((await sendText('合唱太好听了')).review.status, 'approved');
-  const removedByAi = await sendText('明确删除测试');
-  assert.equal(removedByAi, undefined);
-  const removedByLocalRule = await sendText('抽奖有黑.幕');
-  assert.equal(removedByLocalRule, undefined);
+  const rejectedByAi = await sendText('明确删除测试');
+  assert.equal(rejectedByAi.review.status, 'rejected');
+  const rejectedByLocalRule = await sendText('抽奖有黑.幕');
+  assert.equal(rejectedByLocalRule.review.status, 'rejected');
+  assert.deepEqual(store.getDanmakus(1, 50, 'rejected').danmakus.map(item => item.content).sort(), ['抽奖有黑.幕', '明确删除测试']);
   const callsBeforeNeutralQuestion = calls;
   assert.equal((await sendText('抽奖什么时候开始')).review.status, 'pending');
   assert.equal(calls, callsBeforeNeutralQuestion + 1);
@@ -1124,7 +1182,7 @@ test('中转 AI 试审、建议、自动发布和失败兜底，迟到的结果�
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(store.getDanmakus().danmakus.find(item => item.id === pending.id).review.source, 'manual');
   assert.deepEqual(store.getCensoredDanmakus().map(item => item.content), ['合唱太好听了']);
-  assert.equal(store.getDanmakus().danmakus.some(item => item.content === '明确删除测试'), false);
+  assert.equal(store.getDanmakus().danmakus.some(item => item.content === '明确删除测试'), true);
   store.updateDanmakuReview(store.getDanmakus().danmakus.find(item => item.content === '演出特别精彩').id, 'approved');
   await sendText('用于检查人工样例的弹幕');
   assert.ok(lastManualExamples.some(example => example.content === '等待人工' && example.decision === 'rejected'));
@@ -1143,7 +1201,8 @@ test('AI 多次拦截限制单浏览器，共用 IP 需启用且达到违规数�
     const result = submitDanmaku(`模拟违规 ${index}`, ip, clientId, undefined, now + 6000 * index);
     assert.equal(result.ok, true);
     saveDanmakuAiReview(result.danmaku, clientId, { status: 'rejected', source: 'auto', reason: 'AI · 测试' }, now + 6000 * index);
-    assert.equal(new DataStore().getDanmakus().danmakus.some(item => item.id === result.danmaku.id), false);
+    const rejected = new DataStore().getDanmakus(1, 50, 'rejected').danmakus;
+    assert.equal(rejected.some(item => item.id === result.danmaku.id), true);
   };
   for (let i = 0; i < 3; i++) reject('browser', i);
   assert.equal(submitDanmaku('另一条消息', ip, 'browser', undefined, now + 18000).reason, 'banned');

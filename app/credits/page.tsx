@@ -43,9 +43,12 @@ function Names({ text, centered = false }: { text: string; centered?: boolean })
   const names = text.split(/[、，,\s]+/).filter(Boolean);
 
   return (
-    <span className={`flex flex-wrap gap-x-1 gap-y-0 ${centered ? 'justify-center' : ''}`}>
+    <span
+      className={`grid min-w-0 gap-x-1 gap-y-1 ${centered ? 'text-center' : 'text-left'}`}
+      style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(4em, 1fr))', columnGap: '1em' }}
+    >
       {names.map((name, index) => (
-        <span key={index} className="whitespace-nowrap">{name}{index < names.length - 1 ? '、' : ''}</span>
+        <span key={index} className="min-w-0 break-words">{name}</span>
       ))}
     </span>
   );
@@ -71,7 +74,7 @@ export default function CreditsPage() {
                 {section.rows.length > 0 && (
                   <dl className="space-y-5 sm:space-y-7">
                     {section.rows.map(({ role, names }, index) => (
-                      <div key={index} className="grid grid-cols-[6.5em_minmax(0,1fr)] items-start gap-x-3 text-base leading-relaxed sm:grid-cols-[9em_minmax(0,1fr)] sm:gap-x-5 sm:text-xl">
+                      <div key={index} className="grid grid-cols-[7em_minmax(0,1fr)] items-start gap-x-3 text-base leading-relaxed sm:grid-cols-[9em_minmax(0,1fr)] sm:gap-x-5 sm:text-xl">
                         <dt className="font-semibold">{role}</dt>
                         <dd className="min-w-0 text-[#45566a]"><Names text={names} /></dd>
                       </div>

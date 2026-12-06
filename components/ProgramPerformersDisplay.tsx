@@ -59,6 +59,9 @@ export default function ProgramPerformersDisplay({ performers, band_name, classN
     return trimmed;
   };
 
+  const splitNameList = (name: string) =>
+    name.split(/[、，,\s]+/).map(part => part.trim()).filter(Boolean);
+
   return (
     <div className={`performers-display ${className}`}>
       {/* Debug helper: 在 URL 中添加 ?dbg=1 可显示原始数据与解析结果（只在客户端） */}
@@ -77,10 +80,13 @@ export default function ProgramPerformersDisplay({ performers, band_name, classN
               <span className="font-bold text-black">{band_name}</span>
             </div>
           )}
-          <div className="names-only text-black">
-            {performers[0][1].map((name, nameIndex) => (
-              <span key={nameIndex} className="name inline-block whitespace-nowrap mr-1">
-                {name}
+          <div
+            className="names-only grid text-black"
+            style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(5em, 1fr))', columnGap: '1em' }}
+          >
+            {performers[0][1].flatMap(splitNameList).map((name, nameIndex) => (
+              <span key={nameIndex} className="min-w-0 break-words text-center">
+                {formatTwoCharName(name)}
               </span>
             ))}
           </div>
@@ -106,7 +112,7 @@ export default function ProgramPerformersDisplay({ performers, band_name, classN
                       names.forEach((entry) => {
                         const { name, role: charRole } = parseNameAndRole(entry);
                         const key = charRole || '';
-                        const parts = name.split('、').map((p) => p.trim()).filter(Boolean);
+                        const parts = splitNameList(name);
                         if (!map.has(key)) map.set(key, []);
                         map.get(key)!.push(...parts);
                       });
@@ -126,15 +132,16 @@ export default function ProgramPerformersDisplay({ performers, band_name, classN
                       {isActor ? (
                         actorGroups.flatMap(({ charRole, names: actorNames }, groupIndex) => {
                           return (
-                            <div key={groupIndex} className={`actor-row flex items-center py-0 ${groupIndex > 0 ? 'mt-2' : ''}`}>
-                              <div className="actor-role w-24 min-w-[6ch] text-left text-sm text-gray-600">{charRole}</div>
-                              <div className="actor-names flex flex-1 flex-wrap justify-end gap-x-4 gap-y-0.5">
+                            <div key={groupIndex} className={`actor-row grid grid-cols-[6em_minmax(0,1fr)] items-start gap-x-3 py-0 ${groupIndex > 0 ? 'mt-2' : ''}`}>
+                              <div className="actor-role w-24 min-w-0 text-left text-sm text-gray-600">{charRole}</div>
+                              <div
+                                className="actor-names grid min-w-0 gap-x-1 gap-y-0.5"
+                                style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(5em, 1fr))', columnGap: '1em' }}
+                              >
                                 {actorNames.map((name, nameIndex) => {
                                   const formattedName = formatTwoCharName(name);
-                                  const nameLength = Array.from(formattedName.replace(/\s+/g, '')).length;
-                                  const widthClass = nameLength >= 4 ? 'w-[4em] min-w-[4em]' : 'w-[3em] min-w-[3em]';
                                   return (
-                                    <div key={nameIndex} className={`actor-name text-right font-medium ${widthClass}`}>
+                                    <div key={nameIndex} className="actor-name min-w-0 break-words text-left font-medium">
                                       {formattedName}
                                     </div>
                                   );
@@ -144,19 +151,20 @@ export default function ProgramPerformersDisplay({ performers, band_name, classN
                           );
                         })
                       ) : (
-                        <div className="actor-row flex items-center py-0">
-                          <div className="actor-role w-24 min-w-[6ch] text-left text-sm text-gray-600">
+                        <div className="actor-row grid grid-cols-[6em_minmax(0,1fr)] items-start gap-x-3 py-0">
+                          <div className="actor-role w-24 min-w-0 text-left text-sm text-gray-600">
                             {role || ''}
                           </div>
-                          <div className="names-row flex flex-1 flex-wrap gap-x-4 gap-y-0.5">
-                            {names.map((name, nameIndex) => {
+                          <div
+                            className="names-row grid min-w-0 gap-x-1 gap-y-0.5"
+                            style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(5em, 1fr))', columnGap: '1em' }}
+                          >
+                            {names.flatMap(splitNameList).map((name, nameIndex) => {
                               const formattedName = formatTwoCharName(name);
-                              const nameLength = Array.from(formattedName.replace(/\s+/g, '')).length;
-                              const widthClass = nameLength >= 4 ? 'w-[4em] min-w-[4em]' : 'w-[3em] min-w-[3em]';
                               return (
                                 <div
                                   key={nameIndex}
-                                  className={`non-actor-name text-right font-medium ${widthClass}`}
+                                  className="non-actor-name min-w-0 break-words text-left font-medium"
                                 >
                                   {formattedName}
                                 </div>
@@ -184,9 +192,10 @@ export default function ProgramPerformersDisplay({ performers, band_name, classN
           .performers-display .actor-row {
             width: 100%;
             padding: 0;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
+            display: grid;
+            grid-template-columns: 6em minmax(0, 1fr);
+            column-gap: 0.75rem;
+            align-items: start;
             line-height: 1.4;
           }
           .performers-display .performer-section + .performer-section {
@@ -197,7 +206,7 @@ export default function ProgramPerformersDisplay({ performers, band_name, classN
           .performers-display .actor-name {
             white-space: normal;
             word-break: break-word;
-            text-align: right;
+            text-align: left;
             color: #000;
           }
           .performers-display .actor-role {
@@ -210,17 +219,17 @@ export default function ProgramPerformersDisplay({ performers, band_name, classN
             color: #9ca3af; /* text-gray-400 */
           }
           .performers-display .actor-names {
-            justify-content: flex-end;
+            justify-content: flex-start;
           }
           .performers-display .actor-name {
             color: #000;
           }
           .performers-display .names-row {
-            justify-content: flex-end;
+            justify-content: flex-start;
           }
           .performers-display .non-actor-name {
             color: #000;
-            text-align: right;
+            text-align: left;
           }
       `}</style>
     </div>

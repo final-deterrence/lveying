@@ -6,21 +6,17 @@ import { useProjectionFeed } from '../useProjectionFeed';
 import styles from '../projection.module.css';
 
 export default function ProgramProjectionPage() {
-  const { items: programs, status } = useProjectionFeed<Program>('/api/programs', 'programs', 2000);
-  const currentId = programs.find(program => !program.completed)?.id;
+  const { items: programs, status, currentProgramId } = useProjectionFeed<Program>('/api/programs', 'programs', 2000);
   const listRef = useRef<HTMLOListElement>(null);
   const currentRef = useRef<HTMLLIElement>(null);
 
   useEffect(() => {
     const list = listRef.current;
-    if (!list) return;
-    if (!currentRef.current) {
-      list.scrollTop = 0;
-      return;
-    }
-    const top = currentRef.current.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    const current = currentRef.current;
+    if (!list || !current) return;
+    const top = current.getBoundingClientRect().top - list.getBoundingClientRect().top;
     list.scrollTop += top - list.clientHeight / 3;
-  }, [currentId]);
+  }, [currentProgramId]);
 
   const mainNumbers = new Map(
     programs.filter(program => !program.parentId).map((program, index) => [program.id, index + 1]),
@@ -35,7 +31,7 @@ export default function ProgramProjectionPage() {
           {programs.length > 0 ? (
             <ol className={styles.list} ref={listRef}>
               {programs.map(program => {
-                const current = program.id === currentId;
+                const current = program.id === currentProgramId;
                 const number = program.parentId
                   ? `${mainNumbers.get(program.parentId)}.${program.subOrder ?? 1}`
                   : String(mainNumbers.get(program.id));

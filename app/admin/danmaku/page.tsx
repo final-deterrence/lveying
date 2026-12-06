@@ -343,7 +343,7 @@ export default function AdminDanmakuPage() {
                   className="ml-2 p-2 rounded-lg bg-white/70">
                   <option value="pending">待审核</option>
                   <option value="approved">已通过</option>
-                  <option value="rejected">已拦截</option>
+                  <option value="rejected">已拦截（含自动拦截）</option>
                   <option value="all">全部弹幕</option>
                 </select>
               </label>

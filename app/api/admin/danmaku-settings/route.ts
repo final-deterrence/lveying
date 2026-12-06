@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getTokenFromRequest, verifyToken } from '@/lib/auth';
 import { DanmakuSettingsError, getDanmakuSettings, getDanmakuGuardStats, saveDanmakuSettings, reviewDanmaku, validateDanmakuSettings, RULES_UNDECIDED } from '@/lib/danmakuPolicy';
 import { getDanmakuAiMode, reviewDanmakuWithAi } from '@/lib/danmakuAi';
+import { isDanmakuLengthValid } from '@/lib/danmakuLength';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,7 +40,7 @@ export async function POST(request: Request) {
   if (!authorized(request)) return NextResponse.json({ error: '未授权' }, { status: 401 });
   try {
     const body = await request.json();
-    if (!body || typeof body !== 'object' || typeof body.content !== 'string' || !body.content.trim() || body.content.length > 40) {
+    if (!body || typeof body !== 'object' || typeof body.content !== 'string' || !body.content.trim() || !isDanmakuLengthValid(body.content.trim())) {
       return NextResponse.json({ error: '请输入 1–40 字的测试内容' }, { status: 400 });
     }
     const settings = validateDanmakuSettings(body.settings);

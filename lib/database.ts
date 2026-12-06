@@ -55,6 +55,7 @@ function initialize(db: DatabaseSync, dataDir: string): void {
       CREATE INDEX IF NOT EXISTS danmakus_status ON danmakus(censor, timestamp DESC, seq DESC);
       CREATE INDEX IF NOT EXISTS danmakus_public
         ON danmakus(censor, COALESCE(censored_at, timestamp) DESC, seq DESC);
+      CREATE INDEX IF NOT EXISTS danmakus_content ON danmakus(content);
       CREATE INDEX IF NOT EXISTS danmakus_ip ON danmakus(ip, censor);
       CREATE TABLE IF NOT EXISTS danmaku_rate_events (
         seq INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -144,18 +144,35 @@
 }
 
 .message {
+  display: flex;
+  align-items: flex-start;
+  gap: .45em;
   padding: 3cqw 1cqw;
   border: 0;
   border-bottom: 1px solid #ead3a45c;
   border-radius: 0;
   background: transparent;
   color: #fff5eb;
-  font-size: 4.55cqw;
+  font-size: 6.37cqw;
   font-weight: 500;
   line-height: 1.48;
   overflow-wrap: anywhere;
   box-shadow: none;
   animation: arrive 320ms ease-out both;
+}
+
+.messageText {
+  flex: 1;
+  min-width: 0;
+}
+
+.repeatCount {
+  flex: none;
+  margin-top: .2em;
+  color: #e8c891;
+  font-size: .78em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .danmaku .list {

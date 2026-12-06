@@ -7,6 +7,7 @@ import { DANMAKU_DUPLICATE_WINDOW_MS, duplicateContentKey } from './danmakuPolic
 import { isTicketRange, MAX_TICKET_NUMBER } from '../public/wujiandao/tickets.mjs';
 
 type Row = Record<string, unknown>;
+type PublicDanmaku = Danmaku & { repeatCount: number };
 export class LotteryError extends Error {}
 
 export function validateLotteryConfig(config: LotteryConfig): void {
@@ -56,7 +57,7 @@ function resultFromRow(row: Row): LotteryResult {
 }
 
 export class DataStore {
-  private publicCache?: { revision: string; expires: number; items: Danmaku[] };
+  private publicCache?: { revision: string; expires: number; items: PublicDanmaku[] };
 
   constructor(private readonly connection?: DatabaseSync) {}
   private get db(): DatabaseSync { return this.connection ?? getDatabase(); }
@@ -77,6 +78,15 @@ export class DataStore {
 
   isProgramSchedulePublished(): boolean {
     return this.db.prepare("SELECT value FROM settings WHERE key = 'programs_published'").get()?.value === 'true';
+  }
+
+  isProgramCurrentEnabled(): boolean {
+    return this.db.prepare("SELECT value FROM settings WHERE key = 'program_current_enabled'").get()?.value !== 'false';
+  }
+
+  setProgramCurrentEnabled(enabled: boolean): void {
+    this.db.prepare("INSERT INTO settings (key, value) VALUES ('program_current_enabled', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+      .run(JSON.stringify(enabled));
   }
 
   setProgramSchedulePublished(published: boolean): boolean {
@@ -138,28 +148,31 @@ export class DataStore {
   }
 
   // 数据库触发器使审核、撤回、删除和跨连接写入立即使共享快照缓存失效。
-  getPublicDanmakus(): Danmaku[] {
+  getPublicDanmakus(): PublicDanmaku[] {
     const revision = String(this.db.prepare("SELECT value FROM metadata WHERE key = 'danmaku_revision'").get()!.value);
     if (!this.publicCache || this.publicCache.revision !== revision || this.publicCache.expires <= Date.now()) {
       const rows = this.db.prepare(`SELECT id, content, timestamp, censor, censored_at FROM danmakus
         WHERE censor = 1 ORDER BY COALESCE(censored_at, timestamp) DESC, seq DESC LIMIT 1000`).all();
-      const latestVisibleByContent = new Map<string, number>();
-      const items: Danmaku[] = [];
+      const latestVisibleByContent = new Map<string, { visibleAt: number; item?: PublicDanmaku }>();
+      const items: PublicDanmaku[] = [];
       for (const row of rows) {
         const key = duplicateContentKey(String(row.content));
         const visibleAt = Number(row.censored_at ?? row.timestamp);
-        const latestVisibleAt = latestVisibleByContent.get(key);
-        if (latestVisibleAt !== undefined && latestVisibleAt - visibleAt < DANMAKU_DUPLICATE_WINDOW_MS) continue;
-        latestVisibleByContent.set(key, visibleAt);
-        items.push(danmakuFromRow(row));
-        if (items.length === 20) break;
+        const latest = latestVisibleByContent.get(key);
+        if (latest && latest.visibleAt - visibleAt < DANMAKU_DUPLICATE_WINDOW_MS) {
+          if (latest.item) latest.item.repeatCount++;
+          continue;
+        }
+        const item = items.length < 20 ? { ...danmakuFromRow(row), repeatCount: 1 } : undefined;
+        latestVisibleByContent.set(key, { visibleAt, item });
+        if (item) items.push(item);
       }
       this.publicCache = { revision, expires: Date.now() + 1000, items };
     }
     return this.publicCache.items.map(item => ({ ...item }));
   }
 
-  getCensoredDanmakus(): Danmaku[] { return this.getPublicDanmakus().reverse(); }
+  getCensoredDanmakus(): PublicDanmaku[] { return this.getPublicDanmakus().reverse(); }
 
   addDanmaku(content: string, ip?: string): Danmaku {
     const danmaku: Danmaku = { id: randomUUID(), content, timestamp: Date.now(), censor: false, ip };
