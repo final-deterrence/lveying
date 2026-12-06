@@ -42,6 +42,7 @@ export type Completed = { request: DrawRequest; result: LotteryResult; revealed:
 export type StageState = {
   completed: Record<string, Completed>;
   cueStartedAt?: number;
+  started?: boolean;
   usedNumbers?: number[];
   scene: number;
   rolling: boolean;
@@ -52,7 +53,7 @@ export type StageState = {
   replacementSeat?: number;
   drafts: Record<string, { title: string; count: number }>;
 };
-export const initialStage: StageState = { completed: {}, scene: 0, rolling: false, request: null, result: null, revealed: 0, drafts: {} };
+export const initialStage: StageState = { completed: {}, scene: 0, started: false, rolling: false, request: null, result: null, revealed: 0, drafts: {} };
 export const STAGE_STATE_KEY = 'wujian-lottery-stage-v1';
 export const STAGE_VIEW_KEY = 'wujian-lottery-screen-v1';
 export const STAGE_CHANNEL = 'wujian-lottery-screen-v1';
@@ -101,6 +102,7 @@ export type StageView = {
   minNumber: number;
   maxNumber: number;
   maskingStartedAt: number | null;
+  started: boolean;
 };
 
 // 发送给投影窗口的快照仅包含已经揭晓的号码，不携带 request 或完整 result。
@@ -138,6 +140,7 @@ export function buildStageView(state: StageState, config: LotteryConfig, masking
   const excluded = hidden ? rawExcluded.filter(n => !hidden.has(n)) : rawExcluded;
   return {
     film: scene.film, award: scene.award, cueStartedAt: state.cueStartedAt ?? 0,
+    started: state.started !== false,
     counts: { ...counts, ...(count ? { [scene.award]: count } : {}) },
     excluded,
     scene: state.scene, batchId: state.result?.id ?? null, title: draft?.title ?? '', slots: scene.draw ? slots : [],

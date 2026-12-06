@@ -70,6 +70,21 @@ export default function LotteryDisplayPage() {
   };
 
   useEffect(() => {
+    const resetAfterClear = (event: StorageEvent) => {
+      if (event.key !== STAGE_STATE_KEY || event.newValue !== null) return;
+      const reset = { ...initialStage, usedNumbers: [], cueStartedAt: Date.now() };
+      localStorage.setItem(STAGE_STATE_KEY, JSON.stringify(reset));
+      latest.current = reset;
+      setState(reset);
+      setTicketChoice('');
+      setCountText(null);
+      setError('');
+    };
+    window.addEventListener('storage', resetAfterClear);
+    return () => window.removeEventListener('storage', resetAfterClear);
+  }, []);
+
+  useEffect(() => {
     let active = true;
     async function open() {
       if (!localStorage.getItem('adminToken')) { router.replace('/admin'); return; }
@@ -79,7 +94,9 @@ export default function LotteryDisplayPage() {
       if (!active) return;
       const cfg: LotteryConfig = settings.config;
       const raw = localStorage.getItem(STAGE_STATE_KEY);
-      const saved: StageState = { ...initialStage, ...(raw ? JSON.parse(raw) : {}), usedNumbers: server.usedNumbers };
+      const restored: Partial<StageState> | null = raw ? JSON.parse(raw) : null;
+      const saved: StageState = { ...initialStage, ...restored, usedNumbers: server.usedNumbers };
+      if (restored && typeof restored.started !== 'boolean') saved.started = true;
       const pending: LotteryResult | null = server.result;
       const stageAwardIds = new Set(Object.values(server.awards as Record<string, LotteryResult | undefined>).filter((r): r is LotteryResult => !!r).map(r => r.id));
       if (pending && !stageAwardIds.has(pending.id) && pending.id !== saved.request?.id) throw new Error('另一台导播设备有尚未揭晓的旧批次，请在原设备完成揭晓。');
@@ -220,6 +237,10 @@ export default function LotteryDisplayPage() {
   function advance() {
     if (!config || lock.current) return;
     const s = latest.current, here = scenes[s.scene];
+    if (!s.started) {
+      save({ ...s, started: true, cueStartedAt: Date.now() });
+      return;
+    }
     if (here.draw && (!s.request || !!s.result)) {
       const cue = film.current?.advanceCue(here.film, s.cueStartedAt);
       if (!cue || cue.action === 'wait') return;
@@ -270,7 +291,7 @@ export default function LotteryDisplayPage() {
   useEffect(() => {
     const autoNext: Record<number, [number, number]> = { 0: [1, 12300], 8: [9, incomingCall.answerAt * 1000], 11: [12, 8100] };
     const next = autoNext[state.scene];
-    if (!config || !next) return;
+    if (!config || !next || !state.started) return;
     const timer = window.setTimeout(() => {
       if (latest.current.scene === state.scene) move(next[0]);
     }, Math.max(0, (state.cueStartedAt ?? Date.now()) + next[1] / FILM_PLAYBACK_RATE - Date.now()));
@@ -281,6 +302,13 @@ export default function LotteryDisplayPage() {
     const keydown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.repeat || e.isComposing) return;
       const target = e.target instanceof HTMLElement ? e.target : null;
+      if (e.key === 'Escape') {
+        if (!target?.closest('input,textarea,select,[contenteditable="true"]')) {
+          e.preventDefault();
+          router.push('/admin/dashboard');
+        }
+        return;
+      }
       const grandPrizeRedraw = e.ctrlKey && e.altKey && e.shiftKey && !e.metaKey && e.key === 'Backspace';
       if (grandPrizeRedraw) {
         if (!target?.closest('input,textarea,[contenteditable="true"]')
@@ -340,6 +368,7 @@ export default function LotteryDisplayPage() {
   function nextAction(){
     if(!config)return '载入导播台…';
     if(busy)return '处理中…';
+    if(!state.started)return '开始播放（空格）';
     if(pending)return '重试开奖';
     if(state.scene===17)return '已结束';
     if(scene.draw){
@@ -405,7 +434,7 @@ export default function LotteryDisplayPage() {
         </select></label>}
         <button onClick={redraw} disabled={busy || (state.result.numbers.length>1 && !ticketChoice)} title="快捷键 Ctrl+Alt+Shift+Backspace">核券无效 · 直接重抽</button>
       </>}
-      <p>入场和显影中按空格可快进。号码滚动时按空格开奖，定格后再按进入下一幕。特等奖核券后可按 Ctrl+Alt+Shift+Backspace 直接重抽。← 回退，1–4 选奖，N 改名额，R 重看入场，M 切换音效，F 全屏，H 收起导播台。</p>
+      <p>入场和显影中按空格可快进。号码滚动时按空格开奖，定格后再按进入下一幕。Esc 返回管理员控制台。特等奖核券后可按 Ctrl+Alt+Shift+Backspace 直接重抽。← 回退，1–4 选奖，N 改名额，R 重看入场，M 切换音效，F 全屏，H 收起导播台。</p>
     </aside>}
     <style jsx>{`
       .controls{position:fixed;right:16px;top:16px;z-index:10;background:#101a18f5;color:#edf5f0;border:1px solid #50645d;border-radius:8px;padding:16px;width:min(330px,94vw);max-height:94vh;overflow:auto;font:15px/1.5 system-ui}

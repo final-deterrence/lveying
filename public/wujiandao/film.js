@@ -13,7 +13,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const state = { counts: {third:30, second:10, first:3, grand:1}, draws: {} };
 let current = null, art = 'radio', stamp = performance.now(), previousFrame = null;
 let departedAge = 0, rollEntryDuration = 0, animateReveal = false, visible = true, frame = 0, timer = 0, lastPaint = -Infinity;
-let deck = [], deckSignature = '', cueStartedAt = 0;
+let deck = [], deckSignature = '', cueStartedAt = 0, waitingForStart = false;
 const cueListeners=new Set();
 let paintedCue=null;
 function setCue(phase){
@@ -57,7 +57,7 @@ function passingDeck(view) {
   }
 }
 function filmAge(now = performance.now()) {
-  return Math.max(0, (now - stamp) * FILM_PLAYBACK_RATE / 1000);
+  return waitingForStart ? 0 : Math.max(0, (now - stamp) * FILM_PLAYBACK_RATE / 1000);
 }
 
 function ticketBeatSeconds(key) {
@@ -103,6 +103,9 @@ function exitPicture() {
 }
 function present(view) {
   if (!view?.film) return;
+  waitingForStart = view.started === false;
+  if (waitingForStart) window.wujianFilm?.holdAudio?.();
+  else window.wujianFilm?.resumeAudio?.();
   const key = view.award;
   const hero = view.film === 'done-0';
   const numbers = hero ? view.heroNumbers : view.slots;
@@ -208,7 +211,7 @@ function paint(now) {
   screen.dataset.shot=shot;
   setCue(current.view==='roll'?(still||age>=rollEntryDuration?'rolling':'entering')
     :current.view==='result'?(!animateReveal||still||age>=resultDuration()?'held':'revealing'):'scene');
-  soundCue(shot,age,current.view||'scene');
+  if (!waitingForStart) soundCue(shot,age,current.view||'scene');
   const plateLife=current.view==='roll' ? (key==='third'?readerPushSeconds:awardTiming[key].entry)
     : current.id==='interval'?3.9:current.id==='archive'?archiveCutSeconds:current.id==='break'?returnToPhoneSeconds:1.7;
   if(previousFrame&&age>plateLife)previousFrame=null;
@@ -216,6 +219,7 @@ function paint(now) {
 function tick(now) {
   frame=0;
   if(!current || !visible || document.hidden)return;
+  if(waitingForStart){paint(now);lastPaint=now;return;}
   const age=filmAge(now);
   const hold=current.view==='result'&&(!animateReveal||age>=resultDuration())
     || current.id==='interval'&&age>=3.9 || current.id==='end'&&age>=harborHold;
@@ -1029,10 +1033,18 @@ function resize(){
   }
   function speakerLevel(){
     if(!score)return;
-    const on=soundOn&&!document.hidden&&visible;
+    const on=soundOn&&!waitingForStart&&!document.hidden&&visible;
     if(!on){releaseVoices();lastSoundShot='';}
     score.main.gain.setTargetAtTime(on ? .52 : 0,score.context.currentTime,.038);
   }
+  function holdAudio(){
+    if(!score)return;
+    releaseVoices();lastSoundShot='';lastBell=-1;
+    const now=score.context.currentTime;
+    score.main.gain.setTargetAtTime(0,now,.038);
+    score.room.gain.setTargetAtTime(0,now,.038);
+  }
+  function resumeAudio(){speakerLevel();}
   let audioChanging=false;
   async function toggleAudio(){
     if(audioChanging)return;
@@ -4318,4 +4330,4 @@ resize();
 document.fonts.load('600 40px "Bahnschrift Tabular"','0123456789').then(()=>{
   if(current?.prize==='second')startPaint();
 },()=>{});
-window.wujianFilm = { present, toggleAudio, advanceCue, subscribeCue };
+window.wujianFilm = { present, toggleAudio, advanceCue, subscribeCue, holdAudio, resumeAudio };

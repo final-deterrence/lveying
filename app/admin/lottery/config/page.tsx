@@ -127,7 +127,7 @@ export default function LotteryConfigPage() {
       localStorage.removeItem(STAGE_STATE_KEY);
       localStorage.removeItem(STAGE_VIEW_KEY);
       setHistory([]);
-      alert('抽奖历史已清空！请刷新抽奖导播台。');
+      alert('抽奖历史已清空，已打开的抽奖导播台会自动回到开场待命画面。');
     } catch (error) {
       console.error('清空历史失败:', error);
       alert('清空历史失败，请检查登录状态后重试。');

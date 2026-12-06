@@ -1004,6 +1004,20 @@ test('随机揭晓位置不重复，部分揭晓、刷新和全部揭晓均保�
   assert.deepEqual(result.numbers, [301, 302, 303, 304, 305]);
 });
 
+test('抽奖初始大屏停在开场待命画面，空格启动标志同步给纯净大屏', () => {
+  const config = { minNumber: 1, maxNumber: 2000, count: 3, title: '测试奖' };
+  const standby = buildStageView(initialStage, config, null);
+  assert.equal(standby.scene, 0);
+  assert.equal(standby.started, false);
+
+  const playing = buildStageView({ ...initialStage, started: true, cueStartedAt: Date.now() }, config, null);
+  assert.equal(playing.started, true);
+
+  const legacy = { ...initialStage };
+  delete legacy.started;
+  assert.equal(buildStageView(legacy, config, null).started, true);
+});
+
 test('纯净大屏快照在滚动、加密、等待揭晓时不包含隐藏中奖号码或管理员请求', () => {
   const config = { minNumber: 1, maxNumber: 2000, count: 3, title: '测试奖' };
   const result = { id: 'secret-batch', title: config.title, numbers: [1871, 1872, 1873], timestamp: 1 };
