@@ -94,15 +94,13 @@ export default function AdminDashboard() {
             <p className="text-gray-700 drop-shadow-md">更改管理员登录密码</p>
           </Link>
 
-          <a
+          <Link
             href="/admin/lottery/display"
-            target="_blank"
-            rel="noopener noreferrer"
             className={cardClass}
           >
-            <h2 className="mb-2 text-xl font-semibold sm:text-2xl">抽奖大屏</h2>
-            <p className="text-gray-700 drop-shadow-md">全屏抽奖界面（新窗口）</p>
-          </a>
+            <h2 className="mb-2 text-xl font-semibold sm:text-2xl">抽奖导播台</h2>
+            <p className="text-gray-700 drop-shadow-md">控制抽奖动画与开奖流程</p>
+          </Link>
 
           <a
             href="/display/programs"
