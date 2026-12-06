@@ -29,47 +29,31 @@
 .qrHeader {
   display: flex;
   flex: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: 3cqw;
-  margin-bottom: 3cqw;
-  padding: 2.5cqw 3cqw;
-  border: 1px solid #8df5f080;
-  border-radius: 2.5cqw;
-  background: linear-gradient(110deg, #31cbd2e8, #2b9faedb);
-  box-shadow: 0 .8cqw 2cqw #03070b55;
-}
-
-.qrCopy {
-  display: flex;
   flex-direction: column;
-  gap: 1cqw;
-  color: #f3ffff;
-  text-shadow: 0 1px 3px #07353d70;
+  align-items: center;
+  justify-content: center;
+  gap: 1.4cqw;
+  margin-bottom: 3cqw;
 }
 
-.qrCopy strong {
-  font-size: 4.8cqw;
-  line-height: 1.25;
+.qrLabel {
+  margin: 0;
+  color: #428f8b;
+  font-size: 4cqw;
+  font-weight: 600;
+  line-height: 1.3;
   letter-spacing: .04em;
-}
-
-.qrCopy span {
-  font-size: 3.1cqw;
-  line-height: 1.35;
-  color: #e1ffff;
+  text-align: center;
+  text-shadow: 0 1px 4px #061c2070;
 }
 
 .qrFrame {
   flex: none;
   display: grid;
   place-items: center;
-  width: 22cqw;
+  width: 36cqw;
   aspect-ratio: 1;
-  padding: 1.2cqw;
-  border-radius: 1.4cqw;
-  background: #f8ffff;
-  box-shadow: 0 .4cqw 1cqw #06454b55;
+  padding: 0;
 }
 
 .qrFrame img {
@@ -206,7 +190,7 @@
   border-radius: 0;
   background: transparent;
   color: #fff5eb;
-  font-size: 7.6cqw;
+  font-size: 6.37cqw;
   font-weight: 500;
   line-height: 1.48;
   overflow-wrap: anywhere;

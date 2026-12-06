@@ -16,20 +16,17 @@ export default function DanmakuProjectionPage() {
   }, [danmakus, status]);
 
   const emptyMessage = status === 'loading' ? '正在连接弹幕…'
-    : status === 'error' ? '弹幕连接中断，正在重试' : <>请扫描上方二维码，<br/>参与弹幕互动</>;
+    : status === 'error' ? '弹幕连接中断，正在重试' : '期待你的弹幕';
 
   return (
     <main className={styles.viewport}>
       <section className={`${styles.screen} ${styles.danmaku}`} aria-label="实时弹幕">
         <div className={styles.content}>
           <header className={styles.qrHeader}>
-            <div className={styles.qrCopy}>
-              <strong>扫码发送弹幕</strong>
-              <span>加入现场互动</span>
-            </div>
             <div className={styles.qrFrame}>
               <Image src="/festival_eesast_qrcode.svg" alt="学生节网站二维码" width={148} height={148} priority />
             </div>
+            <p className={styles.qrLabel}>扫码加入弹幕互动</p>
           </header>
           {danmakus.length > 0 ? (
             <ol className={`${styles.list} ${styles.bottom}`} ref={listRef}>
