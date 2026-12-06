@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import InlineConfirmButton from '@/components/InlineConfirmButton';
 import type { ArticleLink, HomepageLinks } from '@/lib/homepageLinks';
 
 const fieldClass = 'mt-1 w-full rounded-lg border border-[#712e3a]/30 bg-white px-3 py-2';
@@ -121,10 +122,14 @@ export default function AdminHomepage() {
                       微信文章链接
                       <input type="url" required className={fieldClass} value={article.url} onChange={event => editArticle(index, 'url', event.target.value)} />
                     </label>
-                    <button type="button" aria-label={`移除第 ${index + 1} 条文章`} onClick={() => {
+                    <InlineConfirmButton onConfirm={() => {
                       setNotice('');
                       setSettings({ ...settings, articles: settings.articles.filter((_, i) => i !== index) });
-                    }} className="justify-self-start rounded-lg border border-red-200 px-3 py-2 text-red-800">移除</button>
+                    }} confirmLabel="确认移除文章"
+                      className="justify-self-start rounded-lg border border-red-200 px-3 py-2 text-red-800"
+                      confirmClassName="justify-self-start rounded-lg border border-red-800 bg-red-700 px-3 py-2 font-semibold text-white hover:bg-red-800">
+                      移除
+                    </InlineConfirmButton>
                   </div>
                 ))}
                 <button type="button" onClick={() => {

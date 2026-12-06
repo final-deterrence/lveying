@@ -4,12 +4,17 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import * as XLSX from 'xlsx';
+import InlineConfirmButton from '@/components/InlineConfirmButton';
 import { Danmaku, DanmakuPage, DanmakuFilter, DanmakuReviewStatus } from '@/types';
 
 export default function AdminDanmakuPage() {
   const [danmakus, setDanmakus] = useState<Danmaku[]>([]);
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [clearingDanmakus, setClearingDanmakus] = useState(false);
+  const [clearingBans, setClearingBans] = useState(false);
+  const [actionNotice, setActionNotice] = useState('');
+  const [actionError, setActionError] = useState('');
   const [filter, setFilter] = useState<DanmakuFilter>('pending');
   const [exporting, setExporting] = useState(false);
   const [permanentIps, setBannedIps] = useState<string[]>([]);
@@ -108,11 +113,11 @@ export default function AdminDanmakuPage() {
   };
 
   const deleteDanmaku = async (id: string) => {
-    if (!confirm('确定要删除这条弹幕吗？')) return;
-    
     const token = localStorage.getItem('adminToken');
     if (!token) return;
 
+    setActionNotice('');
+    setActionError('');
     setDeleting(id);
     try {
       const response = await fetch('/api/danmaku', {
@@ -127,10 +132,11 @@ export default function AdminDanmakuPage() {
       if (response.ok) {
         await fetchDanmakus();
       } else {
-        console.error('删除失败');
+        throw new Error('删除弹幕失败，请重试');
       }
     } catch (error) {
       console.error('删除失败:', error);
+      setActionError(error instanceof Error ? error.message : '删除弹幕失败，请重试');
     } finally {
       setDeleting(null);
     }
@@ -140,11 +146,12 @@ export default function AdminDanmakuPage() {
   const filteredDanmakus = danmakus;
 
   const clearAllDanmakus = async () => {
-    if (!confirm('确定要清空所有弹幕吗？')) return;
-
     const token = localStorage.getItem('adminToken');
     if (!token) return;
 
+    setClearingDanmakus(true);
+    setActionNotice('');
+    setActionError('');
     try {
       const response = await fetch('/api/danmaku', {
         method: 'DELETE',
@@ -156,8 +163,12 @@ export default function AdminDanmakuPage() {
       });
       if (!response.ok) throw new Error('清空弹幕失败');
       await fetchDanmakus();
+      setActionNotice('弹幕已清空。');
     } catch (error) {
       console.error('清空弹幕失败:', error);
+      setActionError(error instanceof Error ? error.message : '清空弹幕失败，请重试');
+    } finally {
+      setClearingDanmakus(false);
     }
   };
 
@@ -177,11 +188,12 @@ export default function AdminDanmakuPage() {
   };
 
   const banIp = async (ip: string) => {
-    if (!confirm(`确认封禁 IP ${ip} 吗？`)) return;
     const token = localStorage.getItem('adminToken');
     if (!token) return;
+    setActionNotice('');
+    setActionError('');
     try {
-  const response = await fetch('/api/admin/banned-ips', {
+      const response = await fetch('/api/admin/banned-ips', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ ip }),
@@ -198,24 +210,25 @@ export default function AdminDanmakuPage() {
         fetchBannedIps();
         // 刷新弹幕列表以反映取消审核的历史弹幕
         fetchDanmakus();
-        // 显示提示，告知取消了多少已审核弹幕
         if (result.affected && result.affected > 0) {
-          alert(`已封禁 ${addedIp}，并取消了 ${result.affected} 条已审核弹幕`);
+          setActionNotice(`已封禁 ${addedIp}，并撤回了 ${result.affected} 条已审核弹幕。`);
         } else {
-          alert(`已封禁 ${addedIp}`);
+          setActionNotice(`已封禁 ${addedIp}。`);
         }
       } else {
-        alert(result.error || '封禁失败');
+        setActionError(result.error || '封禁失败');
       }
     } catch (error) {
       console.error('封禁IP失败:', error);
+      setActionError('封禁 IP 失败，请重试。');
     }
   };
 
   const unbanIp = async (ip: string) => {
-    if (!confirm(`确认解封 IP ${ip} 吗？`)) return;
     const token = localStorage.getItem('adminToken');
     if (!token) return;
+    setActionNotice('');
+    setActionError('');
     try {
       const response = await fetch('/api/admin/banned-ips', {
         method: 'DELETE',
@@ -230,12 +243,40 @@ export default function AdminDanmakuPage() {
         fetchBannedIps();
         // 刷新弹幕列表（虽然解封不自动恢复历史弹幕为已审核，但可保持 UI 最新）
         fetchDanmakus();
-        alert(`已解封 ${removedIp}`);
+        setActionNotice(`已解封 ${removedIp}。`);
       } else {
-        alert(result.error || '解封失败');
+        setActionError(result.error || '解封失败');
       }
     } catch (error) {
       console.error('解封IP失败:', error);
+      setActionError('解封 IP 失败，请重试。');
+    }
+  };
+
+  const clearBannedIps = async () => {
+    const token = localStorage.getItem('adminToken');
+    if (!token) return;
+    setClearingBans(true);
+    setActionNotice('');
+    setActionError('');
+    try {
+      const response = await fetch('/api/admin/banned-ips', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({}),
+      });
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.error || '清空封禁失败');
+      }
+      setBannedIps([]);
+      setTemporaryIps({});
+      setActionNotice('封禁 IP 列表已清空。');
+    } catch (error) {
+      console.error('清空封禁失败:', error);
+      setActionError(error instanceof Error ? error.message : '清空封禁失败，请重试');
+    } finally {
+      setClearingBans(false);
     }
   };
 
@@ -366,12 +407,12 @@ export default function AdminDanmakuPage() {
               >
                 封禁 IP 列表 ({bannedIps.length})
               </button>
-              <button
-                onClick={clearAllDanmakus}
-                className="px-6 py-2 backdrop-blur-md bg-white/20 border border-white/30 text-gray-800 rounded-xl hover:bg-white/30 transition-all"
-              >
+              <InlineConfirmButton onConfirm={clearAllDanmakus} disabled={clearingDanmakus}
+                confirmLabel="确认清空弹幕"
+                className="rounded-xl border border-white/30 bg-white/20 px-6 py-2 text-gray-800 transition-all hover:bg-white/30"
+                confirmClassName="rounded-xl border border-red-800 bg-red-700 px-6 py-2 font-semibold text-white transition-all hover:bg-red-800 disabled:opacity-50">
                 清空弹幕
-              </button>
+              </InlineConfirmButton>
               <Link
                 href="/admin/dashboard"
                 className="px-6 py-2 backdrop-blur-md bg-white/20 border border-white/30 text-gray-800 rounded-xl hover:bg-white/30 transition-all"
@@ -380,6 +421,8 @@ export default function AdminDanmakuPage() {
               </Link>
             </div>
           </div>
+          {actionNotice && <p role="status" className="mb-4 rounded-lg bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{actionNotice}</p>}
+          {actionError && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-800">{actionError}</p>}
           {submissionOpen !== null && (
             <section aria-label="弹幕发送" className="mb-6 rounded-xl border border-white/30 bg-white/50 p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -405,32 +448,12 @@ export default function AdminDanmakuPage() {
               <div className="flex items-center justify-between mb-3">
                 <div className="text-sm font-semibold">封禁 IP 列表 ({bannedIps.length})</div>
                 <div className="flex items-center gap-2">
-                  <button
-                    onClick={async () => {
-                      if (!confirm('确认清空所有封禁 IP 吗？')) return;
-                      const token = localStorage.getItem('adminToken');
-                      if (!token) return;
-                      try {
-                        const response = await fetch('/api/admin/banned-ips', {
-                          method: 'DELETE',
-                          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                          body: JSON.stringify({}),
-                        });
-                        if (response.ok) {
-                          setBannedIps([]);
-                          setTemporaryIps({});
-                        } else {
-                          const data = await response.json();
-                          alert(data.error || '清空失败');
-                        }
-                      } catch (err) {
-                        console.error('清空封禁失败:', err);
-                      }
-                    }}
-                    className="px-3 py-1 bg-red-500/60 text-white rounded-lg text-sm"
-                  >
+                  <InlineConfirmButton onConfirm={clearBannedIps} disabled={clearingBans}
+                    confirmLabel="确认清空封禁"
+                    className="rounded-lg bg-red-500/60 px-3 py-1 text-sm text-white"
+                    confirmClassName="rounded-lg bg-red-800 px-3 py-1 text-sm font-semibold text-white">
                     清空封禁
-                  </button>
+                  </InlineConfirmButton>
                   <button
                     onClick={() => setShowBannedList(false)}
                     className="px-3 py-1 bg-white/20 text-gray-800 rounded-lg text-sm"
@@ -449,12 +472,12 @@ export default function AdminDanmakuPage() {
                       )}
                     </div>
                     <div>
-                      <button
-                        onClick={() => unbanIp(ip)}
-                        className="px-3 py-1 bg-green-500/60 text-white rounded-lg text-sm"
-                      >
+                      <InlineConfirmButton onConfirm={() => unbanIp(ip)}
+                        confirmLabel="确认解封"
+                        className="rounded-lg bg-green-500/60 px-3 py-1 text-sm text-white"
+                        confirmClassName="rounded-lg bg-red-700 px-3 py-1 text-sm font-semibold text-white">
                         解封
-                      </button>
+                      </InlineConfirmButton>
                     </div>
                   </div>
                 ))}
@@ -567,24 +590,25 @@ export default function AdminDanmakuPage() {
                           {danmaku.review?.status === 'rejected' ? '转回待审' : '拦截'}
                         </button>
                       )}
-                      <button
-                        onClick={() => deleteDanmaku(danmaku.id)}
-                        disabled={deleting === danmaku.id}
-                        className="px-4 py-2 rounded-lg font-medium transition-all backdrop-blur-md bg-red-500/60 border border-red-400/50 text-white hover:bg-red-500/80 disabled:opacity-50"
-                      >
+                      <InlineConfirmButton onConfirm={() => deleteDanmaku(danmaku.id)} disabled={deleting !== null}
+                        confirmLabel="确认删除弹幕"
+                        className="rounded-lg border border-red-400/50 bg-red-500/60 px-4 py-2 font-medium text-white transition-all hover:bg-red-500/80 disabled:opacity-50"
+                        confirmClassName="rounded-lg border border-red-800 bg-red-800 px-4 py-2 font-semibold text-white transition-all hover:bg-red-900 disabled:opacity-50">
                         {deleting === danmaku.id ? '删除中...' : '删除'}
-                      </button>
+                      </InlineConfirmButton>
                       {danmaku.ip && (
-                        <button
-                          onClick={() => (bannedIps.includes(normalizeIpLocal(danmaku.ip)) ? unbanIp(danmaku.ip!) : banIp(danmaku.ip!))}
-                          className={`px-4 py-2 rounded-lg font-medium transition-all backdrop-blur-md border text-white ${
+                        <InlineConfirmButton
+                          onConfirm={() => (bannedIps.includes(normalizeIpLocal(danmaku.ip)) ? unbanIp(danmaku.ip!) : banIp(danmaku.ip!))}
+                          confirmLabel={bannedIps.includes(normalizeIpLocal(danmaku.ip)) ? '确认解封 IP' : '确认封禁 IP'}
+                          className={`rounded-lg px-4 py-2 font-medium transition-all backdrop-blur-md border text-white ${
                             bannedIps.includes(normalizeIpLocal(danmaku.ip))
                               ? 'bg-yellow-500/60 border-yellow-400/50 hover:bg-yellow-500/80'
                               : 'bg-red-500/60 border-red-400/50 hover:bg-red-500/80'
                           }`}
+                          confirmClassName="rounded-lg border border-red-800 bg-red-800 px-4 py-2 font-semibold text-white hover:bg-red-900"
                         >
                           {bannedIps.includes(normalizeIpLocal(danmaku.ip)) ? '解封IP' : '封禁IP'}
-                        </button>
+                        </InlineConfirmButton>
                       )}
                     </div>
                   </div>

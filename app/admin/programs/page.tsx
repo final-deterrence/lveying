@@ -6,6 +6,7 @@ import { Program } from '@/types';
 import MarkdownRenderer from '@/components/MarkdownRenderer';
 import ProgramPerformersDisplay from '@/components/ProgramPerformersDisplay';
 import PerformersEditor from '@/components/PerformersEditor-v3';
+import InlineConfirmButton from '@/components/InlineConfirmButton';
 import season28Programs from '@/lib/season28-programs.json';
 
 export default function AdminProgramsPage() {
@@ -20,6 +21,7 @@ export default function AdminProgramsPage() {
   const [publicationError, setPublicationError] = useState('');
   const [importingSchedule, setImportingSchedule] = useState(false);
   const [importNotice, setImportNotice] = useState('');
+  const [programActionError, setProgramActionError] = useState('');
   
   // 编辑状态
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -125,11 +127,6 @@ export default function AdminProgramsPage() {
   };
 
   const importSeason28Programs = async () => {
-    const publicationNote = published
-      ? '当前节目单已发布，导入后观众会立即看到新节目单。'
-      : '导入后仍保持未发布。';
-    if (!window.confirm('将用本届 ' + season28Programs.length + ' 项节目替换当前节目单，所有完成状态会重置。' + publicationNote + '确定继续吗？')) return;
-
     const token = localStorage.getItem('adminToken');
     if (!token) { router.replace('/admin'); return; }
     setImportingSchedule(true);
@@ -310,14 +307,11 @@ export default function AdminProgramsPage() {
   };
 
   // 删除节目
-  const deleteProgram = async (id: string, title: string) => {
-    if (!confirm(`确定要删除节目"${title}"吗？此操作无法撤销！`)) {
-      return;
-    }
-
+  const deleteProgram = async (id: string) => {
     const token = localStorage.getItem('adminToken');
     if (!token) return;
 
+    setProgramActionError('');
     try {
       const response = await fetch(`/api/programs?id=${id}`, {
         method: 'DELETE',
@@ -328,11 +322,10 @@ export default function AdminProgramsPage() {
 
       if (response.ok) {
         setPrograms(programs.filter((p) => p.id !== id));
-        alert('节目已删除！');
-      }
+      } else throw new Error('删除节目失败，请重试');
     } catch (error) {
       console.error('删除节目失败:', error);
-      alert('删除失败，请重试');
+      setProgramActionError(error instanceof Error ? error.message : '删除节目失败，请重试');
     }
   };
 
@@ -483,6 +476,7 @@ export default function AdminProgramsPage() {
         </div>
 
         {importNotice && <p role="status" className="mb-4 rounded-xl bg-white p-4 text-green-800 shadow">{importNotice}</p>}
+        {programActionError && <p role="alert" className="mb-4 rounded-xl bg-white p-4 text-red-800 shadow">{programActionError}</p>}
 
         {/* 添加节目按钮 */}
         <div className="mb-6 flex flex-wrap gap-3">
@@ -497,14 +491,13 @@ export default function AdminProgramsPage() {
           >
             {showAddForm ? '取消添加' : '+ 添加新节目'}
           </button>
-          <button
-            type="button"
-            disabled={saving || importingSchedule}
-            onClick={importSeason28Programs}
+          <InlineConfirmButton onConfirm={importSeason28Programs} disabled={saving || importingSchedule}
+            confirmLabel="确认替换并重置进度"
             className="rounded-lg border border-[#f1e6dc] bg-[#f1e6dc] px-5 py-3 font-semibold text-[#34232b] transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
-          >
+            confirmClassName="rounded-lg border border-red-800 bg-red-700 px-5 py-3 font-semibold text-white transition-colors hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50">
             {importingSchedule ? '载入中…' : '批量载入第二十八届节目单'}
-          </button>
+          </InlineConfirmButton>
+          <p className="self-center text-sm text-gray-100 drop-shadow">导入会替换当前节目单并重置完成状态{published ? '，已发布的观众页面也会立即更新' : ''}。</p>
         </div>
 
         {/* 添加节目表单 */}
@@ -719,12 +712,12 @@ export default function AdminProgramsPage() {
                         >
                           编辑
                         </button>
-                        <button
-                          onClick={() => deleteProgram(program.id, program.title)}
-                          className="px-3 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors"
-                        >
+                        <InlineConfirmButton onConfirm={() => deleteProgram(program.id)}
+                          confirmLabel={`确认删除“${program.title}”`}
+                          className="rounded-lg bg-red-500 px-3 py-2 text-white transition-colors hover:bg-red-600"
+                          confirmClassName="rounded-lg bg-red-800 px-3 py-2 font-semibold text-white transition-colors hover:bg-red-900">
                           删除
-                        </button>
+                        </InlineConfirmButton>
                       </>
                     )}
                   </div>

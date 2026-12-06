@@ -7,6 +7,7 @@ import { LotteryConfig, LotteryResult } from '@/types';
 import * as XLSX from 'xlsx';
 import { awards, awardKeys, formatNumber, STAGE_STATE_KEY, STAGE_VIEW_KEY } from '@/lib/lotteryStage';
 import { isTicketRange, MAX_TICKET_NUMBER } from '@/public/wujiandao/tickets.mjs';
+import InlineConfirmButton from '@/components/InlineConfirmButton';
 
 function TicketBound({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -33,6 +34,9 @@ export default function LotteryConfigPage() {
   });
   const [history, setHistory] = useState<LotteryResult[]>([]);
   const [loading, setLoading] = useState(true);
+  const [clearingHistory, setClearingHistory] = useState(false);
+  const [historyActionMessage, setHistoryActionMessage] = useState('');
+  const [historyActionError, setHistoryActionError] = useState('');
   const router = useRouter();
 
   useEffect(() => {
@@ -111,11 +115,12 @@ export default function LotteryConfigPage() {
   };
 
   const clearAllHistory = async () => {
-    if (!confirm('确定要清空所有抽奖历史并重置中奖号码池吗？之前中奖的号码将可能再次被抽中，此操作不可恢复！')) return;
-
     const token = localStorage.getItem('adminToken');
     if (!token) return;
 
+    setClearingHistory(true);
+    setHistoryActionMessage('');
+    setHistoryActionError('');
     try {
       const response = await fetch('/api/lottery/history', {
         method: 'DELETE',
@@ -127,10 +132,12 @@ export default function LotteryConfigPage() {
       localStorage.removeItem(STAGE_STATE_KEY);
       localStorage.removeItem(STAGE_VIEW_KEY);
       setHistory([]);
-      alert('抽奖历史已清空，已打开的抽奖导播台会自动回到开场待命画面。');
+      setHistoryActionMessage('抽奖历史已清空，已打开的导播台会回到开场待命画面。');
     } catch (error) {
       console.error('清空历史失败:', error);
-      alert('清空历史失败，请检查登录状态后重试。');
+      setHistoryActionError('清空历史失败，请检查登录状态后重试。');
+    } finally {
+      setClearingHistory(false);
     }
   };
 
@@ -288,14 +295,17 @@ export default function LotteryConfigPage() {
                   >
                     导出Excel
                   </button>
-                  <button
-                    onClick={clearAllHistory}
-                    className="px-4 py-2 backdrop-blur-md bg-white/20 border border-white/30 text-gray-800 text-sm rounded-lg hover:bg-white/30 transition-all"
-                  >
+                  <InlineConfirmButton onConfirm={clearAllHistory} disabled={clearingHistory}
+                    confirmLabel="确认清空并重置号码池" className="rounded-lg border border-white/30 bg-white/20 px-4 py-2 text-sm text-gray-800 transition-all hover:bg-white/30"
+                    confirmClassName="rounded-lg border border-red-800 bg-red-700 px-4 py-2 text-sm font-semibold text-white transition-all hover:bg-red-800 disabled:opacity-50">
                     清空历史
-                  </button>
+                  </InlineConfirmButton>
                 </div>
               </div>
+
+              <p className="mb-3 text-xs text-gray-600">清空后历史记录会删除，已用号码将重新加入可抽号码池。</p>
+              {historyActionMessage && <p role="status" className="mb-3 text-sm text-emerald-800">{historyActionMessage}</p>}
+              {historyActionError && <p role="alert" className="mb-3 text-sm text-red-800">{historyActionError}</p>}
 
               {history.length === 0 ? (
                 <div className="text-center py-12">
